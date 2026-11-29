@@ -989,3 +989,114 @@ dd.stack {
     gap: 12px;
   }
 }
+
+/* fork tools */
+.tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.tools-col {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.tool {
+  display: grid;
+  gap: 14px;
+}
+.tool h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.tool header .hint {
+  margin: 0;
+}
+.tool-form {
+  display: grid;
+  gap: 12px;
+}
+.tool-form > button {
+  justify-self: start;
+}
+.tool-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.tool-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.change {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border-left: 3px solid var(--good);
+  background: var(--panel-2);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.word {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.word dt {
+  color: var(--dim);
+}
+.word dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.now {
+  margin: 0;
+  font-size: 14px;
+}
+.blocks {
+  display: grid;
+  gap: 10px;
+  max-height: 560px;
+  overflow-y: auto;
+}
+.block {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.block-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.btx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.btx-who {
+  overflow-wrap: anywhere;
+}
+.btx-fn {
+  color: var(--hot);
+}
+.call-row.tool-row-entry {
+  border-left-color: var(--hot);
+}
+@media (max-width: 860px) {
+  .tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

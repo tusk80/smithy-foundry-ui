@@ -6,8 +6,9 @@ import { APP } from "./name";
 import { OpenForm } from "./OpenForm";
 import { Lab } from "./Lab";
 import { ContractPanel } from "./ContractPanel";
+import { ForkTools } from "./ForkTools";
 
-type Tab = "lab" | "contract";
+type Tab = "lab" | "contract" | "tools";
 
 export function App() {
   const [chains, setChains] = useState<Chain[]>([]);
@@ -19,6 +20,12 @@ export function App() {
   const [contractAddr, setContractAddr] = useState<string>();
   // Bumped on close so the contract panel starts empty on the next fork.
   const [forkId, setForkId] = useState(0);
+  // Bumped on every change to the fork, so the fork tools' block list re-reads.
+  const [version, setVersion] = useState(0);
+  const update = (s: State) => {
+    setState(s);
+    setVersion((v) => v + 1);
+  };
 
   useEffect(() => {
     api.chains().then(setChains, (e) => setError(String(e.message ?? e)));
@@ -41,7 +48,7 @@ export function App() {
     guard(async () => {
       setNotes([]);
       const out = await api.openFork(req);
-      setState(out);
+      update(out);
       setForkId((n) => n + 1);
       if (out.opened === "contract") {
         setContractAddr(req.address);
@@ -56,13 +63,13 @@ export function App() {
   const openLab = (token: string, pool?: string) =>
     guard(async () => {
       setNotes([]);
-      setState(await api.openLab(token, pool));
+      update(await api.openLab(token, pool));
     });
 
   const run = (line: string) =>
     guard(async () => {
       const out = await api.steps(line);
-      setState(out);
+      update(out);
       // Undo, reset and status leave no card in the history; show what they said instead.
       setNotes(out.results.filter((r) => r.kind === "undo" || r.kind === "reset" || r.kind === "status"));
       if (out.error) setError(out.error);
@@ -71,7 +78,7 @@ export function App() {
   const rewind = (which: "undo" | "reset") =>
     guard(async () => {
       const out = which === "undo" ? await api.undo() : await api.reset();
-      setState(out);
+      update(out);
       setNotes([{ step: which, kind: which, ok: true, note: out.note, held: "", clock: "" }]);
     });
 
@@ -109,7 +116,7 @@ export function App() {
                 className="ghost"
                 onClick={() => rewind("undo")}
                 disabled={busy || state.history.length === 0}
-                title="Take back the last step or call"
+                title="Take back the last step, call or fork tool"
               >
                 Undo
               </button>
@@ -151,6 +158,15 @@ export function App() {
               >
                 Contract
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "tools"}
+                className={tab === "tools" ? "on" : ""}
+                onClick={() => setTab("tools")}
+              >
+                Fork
+              </button>
             </nav>
             <div hidden={tab !== "lab"}>
               {state.lab ? (
@@ -175,7 +191,17 @@ export function App() {
                 fork={fork}
                 labWallet={state.lab?.wallet}
                 initial={contractAddr}
-                onState={setState}
+                onState={update}
+              />
+            </div>
+            <div hidden={tab !== "tools"}>
+              <ForkTools
+                key={forkId}
+                fork={fork}
+                lab={state.lab}
+                version={version}
+                active={tab === "tools"}
+                onState={update}
               />
             </div>
           </>
@@ -204,8 +230,8 @@ function LabStart(props: { busy: boolean; error?: string; chain: Chain; onOpen: 
       <div className="open card">
         <h1>Trade a token</h1>
         <p className="lead">
-          {APP} knows no exchanges on {chain.name}, so the trade lab can't trade here. The contract panel works on any
-          chain.
+          {APP} knows no exchanges on {chain.name}, so the trade lab can't trade here. The Contract and Fork tabs work
+          on any chain.
         </p>
       </div>
     );

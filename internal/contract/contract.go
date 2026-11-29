@@ -372,6 +372,27 @@ func (b *Book) method(addr common.Address, selector, signature string) (abi.Meth
 	return m, nil
 }
 
+// FuncNames names each call's function from the ABI loaded for its contract, else from the
+// signature databases, in one lookup: "transfer(address,uint256)", or "" when unknown.
+func (b *Book) FuncNames(ctx context.Context, to []common.Address, selectors []string) []string {
+	out := make([]string, len(selectors))
+	var ask []string
+	for i, sel := range selectors {
+		if m, ok := b.knownMethod(to[i], sel); ok {
+			out[i] = m.Sig
+		} else if sel != "" {
+			ask = append(ask, sel)
+		}
+	}
+	found := b.Sigs.Funcs(ctx, ask)
+	for i, sel := range selectors {
+		if out[i] == "" {
+			out[i] = found[sel]
+		}
+	}
+	return out
+}
+
 // lookups for decoding: a contract's own ABI first, then any loaded ABI, then built-ins.
 func (b *Book) knownMethod(to common.Address, sel string) (abi.Method, bool) {
 	b.mu.Lock()

@@ -1,6 +1,8 @@
 import type {
+  Blocks,
   CallRequest,
   Chain,
+  ChangeReply,
   ContractInfo,
   ForkReply,
   NoteReply,
@@ -8,6 +10,7 @@ import type {
   SendReply,
   State,
   StepsReply,
+  Word,
 } from "./types";
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -45,4 +48,37 @@ export const api = {
     call<ContractInfo>("POST", "/api/contract", req),
   read: (req: CallRequest) => call<ReadResult>("POST", "/api/contract/read", req),
   send: (req: CallRequest) => call<SendReply>("POST", "/api/contract/send", req),
+
+  // fork tools
+  setBalance: (req: { address: string; token?: string; amount: string }) =>
+    call<ChangeReply>("POST", "/api/tools/balance", req),
+  readSlot: (req: { address: string; slot: string; key?: string }) => call<Word>("POST", "/api/tools/storage", req),
+  writeSlot: (req: { address: string; slot: string; key?: string; value: string }) =>
+    call<ChangeReply>("POST", "/api/tools/storage/write", req),
+  setCode: (req: { address: string; from?: string; code?: string }) =>
+    call<ChangeReply>("POST", "/api/tools/code", req),
+  mine: (blocks: number, interval: number) => call<ChangeReply>("POST", "/api/tools/mine", { blocks, interval }),
+  setTime: (time: number) => call<ChangeReply>("POST", "/api/tools/time", { time }),
+  blocks: () => call<Blocks>("GET", "/api/tools/blocks"),
+  /** The fork's state as a file to save, with the name the server gives it. */
+  saveState: async (): Promise<{ blob: Blob; name: string }> => {
+    const res = await fetch("/api/tools/state");
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      throw new Error((data as { error?: string } | null)?.error || `HTTP ${res.status}`);
+    }
+    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "smithy-state.json";
+    return { blob: await res.blob(), name };
+  },
+  /** Loads a state file over the fork; the file itself is the request body. */
+  loadState: async (file: File): Promise<ChangeReply> => {
+    const res = await fetch(`/api/tools/state?name=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: file,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data as { error?: string } | null)?.error || `HTTP ${res.status}`);
+    return data as ChangeReply;
+  },
 };

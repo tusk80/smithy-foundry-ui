@@ -4,6 +4,7 @@ package evm
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/big"
@@ -13,6 +14,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/tusk80/smithy-foundry-ui/internal/anvil"
 )
@@ -131,4 +133,53 @@ func TaxPct(expected, got *big.Int) *float64 {
 	}
 	pct := float64(new(big.Int).Quo(new(big.Int).Mul(short, big.NewInt(10000)), expected).Int64()) / 100
 	return &pct
+}
+
+// ParseUnits reads a decimal amount of whole units ("1000", "0.25", "1,000.5") into the
+// smallest unit at decimals. It refuses negative amounts and more decimal places than decimals.
+func ParseUnits(s string, decimals int) (*big.Int, error) {
+	clean := strings.NewReplacer(",", "", "_", "", " ", "").Replace(strings.TrimSpace(s))
+	r, ok := new(big.Rat).SetString(clean)
+	if !ok || clean == "" || strings.ContainsAny(clean, "eE/") {
+		return nil, fmt.Errorf("%q is not an amount", s)
+	}
+	if r.Sign() < 0 {
+		return nil, fmt.Errorf("%q is negative", s)
+	}
+	r.Mul(r, new(big.Rat).SetInt(Pow10(decimals)))
+	if !r.IsInt() {
+		return nil, fmt.Errorf("%q has more than %d decimal places", s, decimals)
+	}
+	if r.Num().BitLen() > 256 {
+		return nil, fmt.Errorf("%q is too large", s)
+	}
+	return new(big.Int).Set(r.Num()), nil
+}
+
+// ParseWord reads a 32-byte storage word or slot: a whole number ("5"), or hex of at most 32
+// bytes ("0x5", an address), padded on the left.
+func ParseWord(s string) (common.Hash, error) {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X") {
+		digits := s[2:]
+		if len(digits)%2 == 1 {
+			digits = "0" + digits
+		}
+		b, err := hex.DecodeString(digits)
+		if err != nil || len(b) > 32 {
+			return common.Hash{}, fmt.Errorf("%q is not hex of at most 32 bytes", s)
+		}
+		return common.BytesToHash(b), nil
+	}
+	n, ok := new(big.Int).SetString(s, 10)
+	if !ok || n.Sign() < 0 || n.BitLen() > 256 {
+		return common.Hash{}, fmt.Errorf("%q is not a whole number or 0x hex", s)
+	}
+	return common.BigToHash(n), nil
+}
+
+// MappingSlot is where a Solidity mapping at slot base keeps the value for key:
+// keccak256(key . base), both as 32-byte words.
+func MappingSlot(key, base common.Hash) common.Hash {
+	return crypto.Keccak256Hash(key.Bytes(), base.Bytes())
 }

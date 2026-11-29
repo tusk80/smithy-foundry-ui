@@ -172,6 +172,11 @@ func (n *Node) SetBalance(ctx context.Context, addr common.Address, wei *big.Int
 	return n.RPC.CallContext(ctx, nil, "anvil_setBalance", addr, (*hexutil.Big)(wei))
 }
 
+// SetStorage writes one storage slot of addr.
+func (n *Node) SetStorage(ctx context.Context, addr common.Address, slot, value common.Hash) error {
+	return n.RPC.CallContext(ctx, nil, "anvil_setStorageAt", addr, slot, value)
+}
+
 // Snapshot saves the chain state; Revert goes back to it (and uses it up, as Anvil does).
 func (n *Node) Snapshot(ctx context.Context) (string, error) {
 	var id string

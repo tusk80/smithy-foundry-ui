@@ -96,10 +96,17 @@ export interface Fork {
   caller: string;
 }
 
+/** What a fork tool did: a line for the history and its details. */
+export interface Change {
+  label: string;
+  lines?: string[];
+}
+
 export interface Entry {
-  kind: "lab" | "call";
+  kind: "lab" | "call" | "fork";
   lab?: Result;
   call?: TxResult;
+  fork?: Change;
 }
 
 export interface State {
@@ -234,4 +241,46 @@ export interface TxResult {
 
 export interface SendReply extends State {
   result: TxResult;
+}
+
+export interface ChangeReply extends State {
+  change: Change;
+}
+
+/** One storage slot's value, read three ways. */
+export interface Word {
+  address: string;
+  slot: string;
+  value: string;
+  number: string;
+  as_address?: string;
+}
+
+export interface TxInfo {
+  hash: string;
+  from: string;
+  from_name?: string;
+  to?: string;
+  to_name?: string;
+  created?: string;
+  function?: string;
+  selector?: string;
+  value?: string;
+  ok: boolean;
+  gas: number;
+}
+
+export interface BlockInfo {
+  number: number;
+  time: string;
+  txs: TxInfo[];
+}
+
+export interface Blocks {
+  start: number;
+  head: number;
+  clock: string;
+  blocks: BlockInfo[];
+  scanned: number;
+  more: boolean;
 }

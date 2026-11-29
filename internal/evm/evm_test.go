@@ -3,9 +3,11 @@ package evm
 import (
 	"encoding/hex"
 	"math/big"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/crypto"
 )
 
 func TestPackCall(t *testing.T) {
@@ -85,5 +87,45 @@ func TestRevertReason(t *testing.T) {
 	}
 	if got := revertReason(frame{Error: "execution reverted"}); got != "" {
 		t.Errorf("bare revert = %q", got)
+	}
+}
+
+func TestParseUnits(t *testing.T) {
+	for in, want := range map[string]string{"1000": "1000000000000000000000", "0.25": "250000000000000000", "1,000.5": "1000500000000000000000", "0": "0"} {
+		got, err := ParseUnits(in, 18)
+		if err != nil || got.String() != want {
+			t.Errorf("%q: %v %v, want %s", in, got, err, want)
+		}
+	}
+	if got, err := ParseUnits("12.345678", 6); err != nil || got.String() != "12345678" {
+		t.Errorf("6 decimals: %v %v", got, err)
+	}
+	for _, bad := range []string{"", "-1", "abc", "1e18", "1/2", "0.0000001"} {
+		if _, err := ParseUnits(bad, 6); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+func TestParseWord(t *testing.T) {
+	for in, want := range map[string]string{
+		"5":   "0x0000000000000000000000000000000000000000000000000000000000000005",
+		"0x5": "0x0000000000000000000000000000000000000000000000000000000000000005",
+		"0x000000000000000000000000000000000000dEaD": "0x000000000000000000000000000000000000000000000000000000000000dead",
+	} {
+		got, err := ParseWord(in)
+		if err != nil || got.Hex() != want {
+			t.Errorf("%q: %s %v", in, got.Hex(), err)
+		}
+	}
+	for _, bad := range []string{"-1", "0xzz", "0x" + strings.Repeat("ff", 33), "1.5"} {
+		if _, err := ParseWord(bad); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+	// balanceOf of 0x…Be11a in a mapping at slot 1, as Solidity lays it out
+	holder := common.BytesToHash(common.HexToAddress("0x00000000000000000000000000000000000Be11a").Bytes())
+	if got := MappingSlot(holder, common.BigToHash(big.NewInt(1))); got != crypto.Keccak256Hash(holder.Bytes(), common.LeftPadBytes([]byte{1}, 32)) {
+		t.Errorf("mapping slot %s", got.Hex())
 	}
 }

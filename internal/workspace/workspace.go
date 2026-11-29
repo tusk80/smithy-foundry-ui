@@ -22,16 +22,20 @@ import (
 
 // Entry is one thing done on the fork that can be undone.
 type Entry struct {
-	Kind string             `json:"kind"` // "lab" or "call"
+	Kind string             `json:"kind"` // "lab", "call" or "fork"
 	Lab  *lab.Result        `json:"lab,omitempty"`
 	Call *contract.TxResult `json:"call,omitempty"`
+	Fork *Change            `json:"fork,omitempty"` // a fork tool: a balance, storage, code, the clock, a state file
 	mark string
 }
 
 // Label names an entry in a sentence.
 func (e Entry) Label() string {
-	if e.Lab != nil {
+	switch {
+	case e.Lab != nil:
 		return e.Lab.Step
+	case e.Fork != nil:
+		return e.Fork.Label
 	}
 	return e.Call.Label
 }

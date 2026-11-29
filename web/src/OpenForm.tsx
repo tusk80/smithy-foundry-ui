@@ -89,8 +89,8 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
             autoComplete="off"
           />
           <span className="hint">
-            Any EVM chain Anvil can fork. {APP} reads its chain ID. The contract panel works on any chain; the trade lab
-            needs one of the chains above. The URL stays on this machine.
+            Any EVM chain Anvil can fork. {APP} reads its chain ID. The contract panel and the fork tools work on any
+            chain; the trade lab needs one of the chains above. The URL stays on this machine.
           </span>
         </label>
       )}

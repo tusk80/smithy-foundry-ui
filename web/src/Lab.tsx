@@ -202,6 +202,13 @@ export function Lab({ info, rpc, history: entries, busy, error, notes, onRun, on
           {entries.map((e, i) =>
             e.lab ? (
               <ResultCard key={i} r={e.lab} info={info} index={i} />
+            ) : e.fork ? (
+              <div className="call-row tool-row-entry" key={i}>
+                <span className="n">{i + 1}</span>
+                <span>
+                  fork tool: <b>{e.fork.label}</b>
+                </span>
+              </div>
             ) : (
               <div className={`call-row ${e.call!.ok ? "good" : "bad"}`} key={i}>
                 <span className="n">{i + 1}</span>

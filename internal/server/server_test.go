@@ -44,8 +44,9 @@ func TestGuard(t *testing.T) {
 
 func TestNoFork(t *testing.T) {
 	h := (&Server{AnvilBin: "anvil"}).Handler()
-	for _, path := range []string{"/api/steps", "/api/undo", "/api/contract", "/api/contract/send", "/api/lab"} {
-		body := `{"line":"buy 1","address":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82","token":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82","from":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82"}`
+	for _, path := range []string{"/api/steps", "/api/undo", "/api/contract", "/api/contract/send", "/api/lab",
+		"/api/tools/balance", "/api/tools/storage", "/api/tools/code", "/api/tools/state"} {
+		body := `{"line":"buy 1","address":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82","token":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82","from":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82","slot":"0","amount":"1"}`
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))
 		r.Host = "127.0.0.1:8420"
 		r.Header.Set("Content-Type", "application/json")
@@ -88,6 +89,26 @@ func TestOpenValidates(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", body, w.Code)
+		}
+	}
+}
+
+func TestToolsValidate(t *testing.T) {
+	h := (&Server{AnvilBin: "anvil"}).Handler()
+	for path, body := range map[string]string{
+		"/api/tools/balance":       `{"address":"0x12"}`,
+		"/api/tools/storage":       `{"address":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82","slot":"-1"}`,
+		"/api/tools/storage/write": `{"address":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82","slot":"0","value":"0xzz"}`,
+		"/api/tools/code":          `{"address":"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82","code":"nothex"}`,
+		"/api/tools/time":          `{"time":0}`,
+	} {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Host = "127.0.0.1:8420"
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s %s: %d, want 400 (%s)", path, body, w.Code, w.Body)
 		}
 	}
 }
