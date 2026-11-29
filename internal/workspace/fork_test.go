@@ -13,6 +13,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 
 	"github.com/tusk80/smithy-foundry-ui/internal/contract"
+	"github.com/tusk80/smithy-foundry-ui/internal/evm"
 	"github.com/tusk80/smithy-foundry-ui/internal/forktest"
 	"github.com/tusk80/smithy-foundry-ui/internal/lab"
 	"github.com/tusk80/smithy-foundry-ui/internal/workspace"
@@ -334,4 +335,82 @@ func encodeBytes(b []byte) []byte {
 	padded := make([]byte, (len(b)+31)/32*32)
 	copy(padded, b)
 	return append(out, padded...)
+}
+
+// chainState is what undo and reset must put back: the clock, the wallet's coin and tokens, and
+// the pool's reserves.
+type chainState struct {
+	Block, Time        uint64
+	Coin, Held         string
+	Reserve0, Reserve1 string
+}
+
+func stateNow(t *testing.T, ctx context.Context, ws *workspace.Workspace) chainState {
+	t.Helper()
+	node, s := ws.Node(), ws.Lab()
+	h, err := node.Client.HeaderByNumber(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coin, err := node.Client.BalanceAt(ctx, s.Wallet(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := evm.CallBig(ctx, node, common.HexToAddress(s.Info.Token), "balanceOf", s.Wallet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := evm.Call(ctx, node, common.HexToAddress(s.Info.Pair), "getReserves")
+	if err != nil || len(res) != 3 {
+		t.Fatalf("getReserves: %v", err)
+	}
+	return chainState{h.Number.Uint64(), h.Time, coin.String(), held.String(), res[0].(*big.Int).String(), res[1].(*big.Int).String()}
+}
+
+// Undo and reset must leave the fork exactly as it was, not just the tokens the wallet holds.
+func TestUndoAndReset(t *testing.T) {
+	ws, ctx := open(t)
+	start := ws.Fork.Block
+	callerCoin, err := ws.Node().Client.BalanceAt(ctx, common.HexToAddress(ws.Fork.Caller), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	addr := token(t, ctx, ws, "TaxToken")
+	run(t, ctx, ws, "buy 0.1")
+	before := stateNow(t, ctx, ws)
+	out := run(t, ctx, ws, "buy 0.2, sell 40%, transfer 10%, wait 1d, as owner call transfer(address,uint256) me 1000")
+	for _, r := range out {
+		if !r.OK {
+			t.Fatalf("%s did not go through: %s %s", r.Step, r.Why, r.Error)
+		}
+	}
+	if stateNow(t, ctx, ws) == before {
+		t.Fatal("the steps changed nothing, so undo proves nothing")
+	}
+	run(t, ctx, ws, "undo, undo, undo, undo, undo")
+	if after := stateNow(t, ctx, ws); after != before {
+		t.Errorf("five undos did not restore the fork:\n before %+v\n after  %+v", before, after)
+	}
+	if n := len(ws.History()); n != 1 {
+		t.Errorf("history holds %d entries after the undos, want the first buy only", n)
+	}
+
+	run(t, ctx, ws, "sell all, wait 2d, reset")
+	h, err := ws.Node().Client.HeaderByNumber(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Number.Uint64() != start {
+		t.Errorf("reset left the fork at block %d, want its first block %d", h.Number, start)
+	}
+	if code, _ := ws.Node().Client.CodeAt(ctx, addr, nil); len(code) != 0 {
+		t.Error("the token deployed after the fork started is still there after reset")
+	}
+	if c, _ := ws.Node().Client.BalanceAt(ctx, common.HexToAddress(ws.Fork.Caller), nil); c.Cmp(callerCoin) != 0 {
+		t.Errorf("the test wallet holds %s after reset, want %s", c, callerCoin)
+	}
+	if n := len(ws.History()); n != 0 {
+		t.Errorf("history holds %d entries after reset, want none", n)
+	}
 }

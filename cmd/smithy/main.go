@@ -18,6 +18,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -30,6 +31,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 
+	"github.com/tusk80/smithy-foundry-ui/internal/anvil"
 	"github.com/tusk80/smithy-foundry-ui/internal/chains"
 	"github.com/tusk80/smithy-foundry-ui/internal/contract"
 	"github.com/tusk80/smithy-foundry-ui/internal/server"
@@ -64,9 +66,17 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	var err error
+	anvilVersion, err := anvil.Version(ctx, *anvilBin)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if anvil.Outdated(anvilVersion) {
+		fmt.Fprintf(os.Stderr, "warning: anvil %s is older than the Foundry %d.x Smithy is tested with; run `foundryup` if forks or traces fail\n", anvilVersion, anvil.Tested)
+	}
+
 	if flag.NArg() == 0 {
-		err = serve(ctx, *addr, *anvilBin, !*noOpen)
+		err = serve(ctx, *addr, *anvilBin, anvilVersion, !*noOpen)
 	} else {
 		err = terminal(ctx, *anvilBin, *chain, *rpc, *block, flag.Args())
 	}
@@ -76,7 +86,7 @@ func main() {
 	}
 }
 
-func serve(ctx context.Context, addr, anvilBin string, open bool) error {
+func serve(ctx context.Context, addr, anvilBin, anvilVersion string, open bool) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
@@ -92,7 +102,7 @@ func serve(ctx context.Context, addr, anvilBin string, open bool) error {
 	defer s.Close()
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	url := "http://" + l.Addr().String()
-	fmt.Printf("Smithy %s is running on %s (Ctrl+C to stop)\n", version, url)
+	fmt.Printf("Smithy %s is running on %s with anvil %s (Ctrl+C to stop)\n", version, url, anvilVersion)
 	if open {
 		openBrowser(url)
 	}
@@ -164,13 +174,38 @@ func terminal(ctx context.Context, anvilBin, chainKey, rpc string, block uint64,
 	}
 	fmt.Println(`steps: buy 0.1 | sell 40% | sell all | sell 1000 tokens | transfer 10% | wait 1h | wait 1d |`)
 	fmt.Println(`       as owner call setSellFee(uint256) 25 | undo | reset | status     (several on a line work; "quit" ends)`)
-	in := bufio.NewScanner(os.Stdin)
-	for {
-		fmt.Print("> ")
-		if !in.Scan() {
-			return nil
+	return prompt(ctx, os.Stdin, os.Stdout, do)
+}
+
+// prompt reads lines of steps from in and runs each with do until "quit", the end of input, or
+// ctx ends. Input is read on its own goroutine so Ctrl+C ends the prompt at once, rather than
+// after the next Enter, and Smithy can go on to stop its Anvil.
+func prompt(ctx context.Context, in io.Reader, out io.Writer, do func(line string)) error {
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		sc := bufio.NewScanner(in)
+		for sc.Scan() {
+			select {
+			case lines <- sc.Text():
+			case <-ctx.Done():
+				return
+			}
 		}
-		line := strings.TrimSpace(in.Text())
+	}()
+	for {
+		fmt.Fprint(out, "> ")
+		var line string
+		select {
+		case <-ctx.Done():
+			fmt.Fprintln(out)
+			return nil
+		case l, ok := <-lines:
+			if !ok {
+				return nil
+			}
+			line = strings.TrimSpace(l)
+		}
 		switch strings.ToLower(line) {
 		case "":
 			continue

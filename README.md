@@ -2,109 +2,65 @@
 
 **Handle hot contracts without getting burned.**
 
-Smithy is a local workbench for smart contracts, built on [Foundry](https://getfoundry.sh). It starts
-your own [Anvil](https://book.getfoundry.sh/anvil/) fork of an EVM chain and gives you two panels on it:
-
-- **Trade lab**: trade a token step by step. Buy, sell part of it, wait a day, flip a switch as the
-  owner, sell again. After every step you see what you paid, what arrived, the tax the token took,
-  every token transfer, and when something reverts, which contract refused and why.
-- **Contract panel**: paste any contract address. Smithy finds its ABI (or reads the functions out of
-  the bytecode when it is unverified), follows proxies to their implementation, and gives you a form
-  for every function. Call it as your test wallet, the owner, or any address, and see what it returned,
-  the call tree, events, token and coin balance changes, and every storage slot it wrote.
-
-Both panels share one history, and any step or call can be undone. Nothing leaves your machine: every
-transaction runs on the local fork, so you can see what a contract does before anyone risks money on it.
+Smithy lets you test any smart contract on a private copy of a real blockchain, running on your own
+computer. Paste a contract address and Smithy copies the chain locally with Foundry's Anvil. Then,
+from a web page, you can buy and sell a token, call any function as any wallet, move time forward, and
+undo any step. Nothing you do touches the real chain or costs real money. That means you can find out,
+for example, whether a token lets you buy but never sell before anyone puts money into it.
 
 ![Smithy on a live BSC honeypot: the buy works, the sell reverts, and the contract panel shows where tokens sent to the pool really go](docs/demo.gif)
 
-> Release 2 of a bigger plan: one app for the whole Foundry toolkit (Anvil, Cast, Forge, Chisel).
-> See the [roadmap](#roadmap).
+## What you can do with it
+
+- **Trade a token step by step** (the trade lab). Type `buy 0.1, sell 40%, wait 1d, sell all`. After
+  each step you see what you paid, what you got, the hidden tax the token took, every token transfer,
+  and the gas used. If a step fails, you see which contract refused and why.
+- **Call any contract** (the contract panel). Smithy finds the contract's functions, even when the code
+  is not verified, and gives you a form for each one. Call it as your test wallet, the owner, or any
+  address, and see what changed.
+- **Undo anything.** Every step is saved, so you can go back one step or to the very start.
+
+It works on BNB Smart Chain, Ethereum and Base.
 
 ## Quick start
 
-You need [Foundry](https://getfoundry.sh) (for `anvil`) and Go 1.25 or newer.
+1. Install [Foundry](https://getfoundry.sh) 1.x (Smithy uses its `anvil`) and [Go](https://go.dev/dl/) 1.25 or newer.
+2. Install and start Smithy:
 
-```sh
-go install github.com/tusk80/smithy-foundry-ui/cmd/smithy@latest
-smithy
-```
+   ```sh
+   go install github.com/tusk80/smithy-foundry-ui/cmd/smithy@latest
+   smithy
+   ```
 
-Smithy opens `http://127.0.0.1:8420` in your browser. Pick a chain, paste a token or contract address,
-and press **Start the fork**. A token with a pool opens in the trade lab; anything else opens in the
-contract panel. A ready-made binary for Windows, macOS and Linux is on the
-[releases page](https://github.com/tusk80/smithy-foundry-ui/releases) if you'd rather not install Go.
+3. Your browser opens `http://127.0.0.1:8420`. Pick a chain, paste a token or contract address and
+   press **Start the fork**.
 
-By default Smithy forks from a public RPC. For speed, or to fork an older block, paste your own RPC URL
-under **RPC and block**. It stays on your machine and is never shown in full.
+A token with a trading pool opens in the trade lab, and anything else opens in the contract panel. If
+you don't want to install Go, download a ready-made binary for Windows, macOS or Linux from the
+[releases page](https://github.com/tusk80/smithy-foundry-ui/releases).
 
-## The contract panel
+Smithy uses a free public RPC by default. Public RPCs can be slow, so for speed, or to copy the chain
+at an older block, paste your own RPC URL under **RPC and block**. It stays on your machine and is
+never shown in full.
 
-Paste an address and press **Load**. Smithy works out what the contract is:
+## Words used here
 
-- **The ABI** comes from [Sourcify](https://sourcify.dev) first, then from Etherscan if you give it an
-  API key (any Etherscan V2 key covers every chain), or from an ABI you paste (a plain ABI or a Foundry
-  artifact).
-- **Proxies** are followed: EIP-1967 (transparent and UUPS), beacon proxies, EIP-1822, the older
-  OpenZeppelin slot, EIP-1167 clones and Safe wallets. The implementation's functions are listed,
-  and the proxy's own functions are marked.
-- **Unverified code** still gets a list: Smithy reads the function selectors out of the bytecode and
-  names them from the [Sourcify signature database](https://docs.sourcify.dev/docs/api/#signature-database)
-  (or 4byte.directory), plus a built-in list of the usual token, ownership and proxy functions.
-  Guessed names are marked. A selector nothing can name shows as "unnamed"; type a signature for it
-  and Smithy checks that the selector matches before calling.
-
-Functions are grouped into **Read** (view and pure), **Write**, and **Not sure** (guessed names, where
-the bytecode does not say whether a function writes). For each one:
-
-- **Read** or **Simulate** runs an `eth_call`: you see the decoded answer or the revert reason, and the
-  fork does not change.
-- **Send on the fork** sends a real transaction on the fork as the caller you picked, impersonated, so
-  no key is needed. You see what it returned, the call tree with every contract it touched and where it
-  reverted, decoded events, token balance changes, coin balance changes, and storage writes.
-- Arguments: numbers as text (a `×10^18` button turns whole tokens into raw units on a token), `me` for
-  the caller's address, lists and tuples as JSON (`[1, 2]`, `["0x…", 3000, true]`).
-- **Raw calldata** sends any bytes, for calls the list does not cover.
-
-Reverts are decoded whatever the source: `require` messages, panic codes with their meaning
-("division or modulo by zero"), and custom errors with their arguments, named from the ABI or the
-signature database.
-
-The caller can be the **test wallet** (given 1000 of the chain's coin), the **lab wallet** (the trade
-lab's wallet, with what it bought), the contract's **owner**, or **any address**.
-
-## The trade lab
-
-Type steps in the bar, or click the chips. Several steps can go on one line, separated by commas.
-
-| Step | What it does |
+| Word | Meaning |
 | --- | --- |
-| `buy 0.1` | Spend 0.1 of the chain's coin (BNB or ETH) on the token through the DEX router |
-| `sell 40%` · `sell all` · `sell 1000 tokens` | Sell a share of what you hold, or an exact amount |
-| `transfer 10%` | Send tokens to a fresh wallet and measure what arrives (a wallet-to-wallet tax) |
-| `wait 1d` · `wait 30m` · `wait 2w` | Move the fork's clock forward and mine blocks along the way |
-| `as owner call setSellFee(uint256) 99` | Call any function as the token's owner, by impersonation |
-| `as 0xAddr call pause()` | Call as any address |
-| `undo` · `reset` | Take back the last step, or go back to the fork's first block |
-| `status` | Show what you hold and what it is worth now |
+| Fork | A local copy of a real chain. It starts identical to the real one, and from then on only you change it. |
+| Anvil | The Foundry tool that runs the fork. Smithy starts and stops it for you. |
+| RPC | The web address Smithy reads the real chain from. |
+| Tax | The share a token takes for itself when you buy, sell or send it. |
+| Honeypot | A scam token you can buy but can't sell. |
+| Revert | A transaction that failed and changed nothing. Contracts usually give a reason. |
+| Impersonate | Send a transaction as any address without its private key. This only works on a fork. |
+| Snapshot | A saved state of the fork, used for undo. |
 
-In a call, `me` stands for your test wallet: `as owner call excludeFromFee(address,bool) me true`.
+## Example: catching a honeypot
 
-What each step reports:
-
-- **Paid and received**, next to the **pool's own quote** for the same trade (the router's
-  `getAmountsOut`, which already includes the pool's swap fee).
-- **Tax**: the share of the quote that did not arrive. A 0.00% tax means the token took nothing.
-- **Token transfers** in the transaction, with known addresses named, so you see where a tax went.
-- **Revert**: the contract in the call tree that failed first, and its reason (a `require`
-  message, a panic code or a custom error).
-- Gas, the transaction hash on the fork, the fork's clock, and what your tokens are worth now.
-
-## Example: a live honeypot
-
-On 28 November 2026 a new BSC token called BNBunnies had about 8 WBNB in its PancakeSwap pool and
-ownership renounced to the zero address. Its pool was growing as people bought in. Here is what
-Smithy found in a few seconds, in terminal mode:
+On 28 November 2026 a new BSC token called BNBunnies had about 8 WBNB in its PancakeSwap pool, and its
+owner had been "renounced" (set to the zero address), which usually reads as a sign of safety. Here is
+what Smithy found in a few seconds:
 
 ```text
 $ smithy -chain bsc 0xFB2cDc96A9540511376faaEeDa27CF3813c809b2 buy 0.1, sell 40%, transfer 10%
@@ -120,24 +76,80 @@ fork    block 136316406, trading as 0xDFd85C4C41fBA170A2466A079F0880d1c2A23340
   transfer 10%         ok       698978830.685503 BNBunnies -> 698978830.685503 BNBunnies, tax 0.00%
 ```
 
-Buying works and costs nothing extra. Sending tokens to another wallet works too. But on every sale
-the pool never receives the tokens, so the router refuses to pay out: the token blocks transfers to
-its own pool, whoever owns it. Renouncing ownership did not make it safe.
+In plain words: buying works and costs nothing extra. Sending tokens to another wallet works too. But
+every sale fails, because the pool never receives the tokens you sell.
 
-The contract panel shows how. Loaded there, the token turns out to be an EIP-1967 proxy, so its code
-can still be replaced even though `owner()` returns the zero address. Sending 1,000 tokens to the pool
-as the lab wallet goes through, but the balance changes tell a different story from the events: the
-token logs a `Transfer` of 0 to the pool, and the 1,000 tokens land in an unrelated wallet,
-`0x09828E8c9Eef23850b0bF618CBDE5E40c0D0DfB1` (block 136353460, 29 November 2026, when the pool held
-about 16 WBNB).
+The contract panel shows why. The token is a proxy (an EIP-1967 proxy), so its code can still be
+swapped even though `owner()` says nobody owns it. Sending 1,000 tokens to the pool "succeeds", and the
+token even logs a `Transfer` of 0 to the pool. But the balance changes show the 1,000 tokens landing
+in an unrelated wallet, `0x09828E8c9Eef23850b0bF618CBDE5E40c0D0DfB1`. Renouncing ownership did not make
+this token safe.
 
-Fresh tokens change fast, so the same address may behave differently by the time you read this. To
-replay this exact moment, fork at the block above with an archive RPC (`-block 136316406 -rpc …`).
+New tokens change fast, so this address may behave differently today. To replay this exact moment,
+fork at block 136316406 with an archive RPC: `-block 136316406 -rpc <your archive RPC>`.
+
+## The trade lab
+
+Type steps in the bar, or click the buttons under it. Put several steps on one line, separated by
+commas.
+
+| Step | What it does |
+| --- | --- |
+| `buy 0.1` | Spend 0.1 BNB (or ETH) on the token |
+| `sell 40%` · `sell all` · `sell 1000 tokens` | Sell part of what you hold, or an exact amount |
+| `transfer 10%` | Send tokens to a new wallet and check how many arrive (finds a transfer tax) |
+| `wait 1d` · `wait 30m` · `wait 2w` | Move the fork's clock forward |
+| `as owner call setSellFee(uint256) 99` | Call a function as the token's owner |
+| `as 0xAddr call pause()` | Call a function as any address |
+| `undo` · `reset` | Undo the last step, or go back to the start |
+| `status` | Show what you hold and what it is worth now |
+
+In a call, `me` means your test wallet, for example `as owner call excludeFromFee(address,bool) me true`.
+
+After each step you see:
+
+- **Paid and received**, next to what the pool promised for that trade (its quote).
+- **Tax**: how much of the quote did not arrive. 0.00% means the token took nothing.
+- **Token transfers** in the transaction, with known addresses named, so you can see where a tax went.
+- **Why it failed**, if it did: the contract that refused and its reason.
+- Gas, the transaction hash, the fork's clock, and what your tokens are worth now.
+
+## The contract panel
+
+Paste any contract address and press **Load**. Smithy works out what the contract is:
+
+- **Its functions (the ABI)** come from [Sourcify](https://sourcify.dev), from Etherscan if you add an
+  API key (one Etherscan V2 key covers every chain), or from an ABI you paste (a plain ABI or a Foundry
+  artifact).
+- **Proxies** are followed to the real code behind them: EIP-1967 (transparent and UUPS), beacon
+  proxies, EIP-1822, the older OpenZeppelin slot, EIP-1167 clones and Safe wallets.
+- **Unverified contracts** still get a function list. Smithy reads the function IDs (selectors) out of
+  the bytecode and looks up their names in the
+  [Sourcify signature database](https://docs.sourcify.dev/docs/api/#signature-database) or
+  4byte.directory. Guessed names are marked. If no name is found, you can type a signature yourself
+  and Smithy checks it matches.
+
+Functions are grouped into **Read**, **Write**, and **Not sure** (guessed functions where the bytecode
+doesn't say if they write). For each one you can:
+
+- **Read** or **Simulate**: run it without changing the fork, and see the answer or the error.
+- **Send on the fork**: really run it on the fork as the wallet you picked, with no key needed. You see
+  what it returned, the call tree (every contract it touched), decoded events, token and coin balance
+  changes, and every storage slot it wrote.
+- Send **raw calldata** for anything the list doesn't cover.
+
+How to type arguments: numbers as text (on a token, a `×10^18` button turns whole tokens into raw
+units), `me` for the caller's address, and lists or tuples as JSON (`[1, 2]`, `["0x…", 3000, true]`).
+
+You can call as the **test wallet** (given 1000 of the chain's coin), the **lab wallet** (the trade
+lab's wallet, with what it bought), the contract's **owner**, or **any address**. Errors are always
+decoded: `require` messages, panic codes with their meaning (for example "division or modulo by
+zero"), and custom errors with their arguments.
 
 ## Terminal mode
 
-Give a token address and Smithy runs in the terminal instead of the browser. With steps after the
-address it runs them and exits; without, it gives you a prompt.
+Give Smithy a token address and it runs in the terminal instead of the browser. With steps after the
+address, it runs them and exits. Without steps, it gives you a prompt (Ctrl+C quits).
 
 ```sh
 smithy -chain bsc 0xToken buy 0.1, sell 40%, wait 1d, sell all
@@ -149,60 +161,59 @@ smithy -chain base -rpc https://your-node 0xToken
 | `-chain` | `bsc` | `bsc`, `eth` or `base` |
 | `-rpc` | a public RPC | RPC to fork from (also `SMITHY_RPC`) |
 | `-block` | latest | Fork at this block (needs an archive RPC) |
-| `-addr` | `127.0.0.1:8420` | Where the web app listens; Smithy refuses anything but localhost |
-| `-anvil-bin` | `anvil` | Path to the Anvil binary |
-| `-no-open` | off | Do not open the browser |
+| `-addr` | `127.0.0.1:8420` | Where the web app listens. Smithy refuses anything but localhost. |
+| `-anvil-bin` | `anvil` | Path to the Anvil program |
+| `-no-open` | off | Don't open the browser |
 
 `SMITHY_ETHERSCAN_KEY` gives the contract panel an Etherscan key without typing it in the page.
 
 ## How it works
 
 ```text
- browser (React)  ── JSON over HTTP, 127.0.0.1 only ──>  smithy (one Go binary)
+ browser (React)  ── JSON over HTTP, 127.0.0.1 only ──>  smithy (one Go program)
                                                            │  JSON-RPC: snapshots, impersonation,
                                                            │  time travel, debug_traceTransaction
                                                            v
-                                                         anvil --fork-url <your RPC>   (child process)
-                                                           │  read only: state is fetched on demand
+                                                         anvil --fork-url <your RPC>   (started by Smithy)
+                                                           │  read only: data is fetched when needed
                                                            v
                                                          the real chain
 ```
 
-- **One binary.** The React app is built into the Go binary with `go:embed`, so there is nothing else
-  to run. Smithy starts Anvil as a child process and stops it when you close Smithy or the fork.
-- **Trades** go through the chain's Uniswap V2-style router with the fee-on-transfer swap functions,
-  so a taxed token's trade succeeds and the tax shows up as a shortfall against the quote.
-- **The wallet** is a fresh address funded with `anvil_setBalance` and driven with
-  `anvil_impersonateAccount`. There are no private keys anywhere in Smithy.
-- **Undo** is an `evm_snapshot` before every step and an `evm_revert` to take it back.
-- **Wait** is `anvil_mine` with an interval, so both the clock and the block number move.
-- **Reverts** are read from Anvil's `debug_traceTransaction` call tree: Smithy follows the failed calls
-  down to the first contract that refused and decodes what it returned.
-- **Contract calls** are sent from an impersonated caller. The call tree comes from the `callTracer`,
-  the storage writes and coin balance changes from the `prestateTracer` in diff mode, and token balance
-  changes from the `Transfer` events.
-- **One history**: Anvil drops every later snapshot when it reverts to an earlier one, so the trade lab
-  and the contract panel share one undo stack rather than keeping their own.
+- **One program.** The React app is built into the Go program, so there is nothing else to run. Smithy
+  starts Anvil when you open a fork and stops it when you close Smithy.
+- **Trades** go through the chain's Uniswap V2-style router, using the swap functions made for taxed
+  tokens. So a taxed trade still goes through, and the tax shows up as the gap between the quote and
+  what arrived.
+- **No private keys.** The trading wallet is a new address given coins with `anvil_setBalance`, and
+  every transaction is sent with `anvil_impersonateAccount`.
+- **Undo** saves a snapshot (`evm_snapshot`) before every step and goes back to it (`evm_revert`).
+- **Wait** mines blocks with `anvil_mine`, so both the clock and the block number move forward.
+- **Failure reasons** come from Anvil's `debug_traceTransaction` call tree. Smithy follows the failed
+  calls down to the first contract that refused and decodes its reason.
+- **Contract calls** use the `callTracer` for the call tree, the `prestateTracer` for storage and coin
+  balance changes, and `Transfer` events for token balance changes.
+- **One history for both panels.** When Anvil goes back to a snapshot it drops every later one, so the
+  trade lab and the contract panel share one undo list.
 
 ### Safety
 
-- Smithy only ever writes to its own local fork. It never signs or sends a transaction to a real chain.
-- The server listens on 127.0.0.1 and refuses requests whose `Host` or `Origin` is not localhost, so
-  other websites cannot drive it through your browser (DNS rebinding or cross-site posts).
-- Your RPC URL is kept out of the page and out of error messages: it is replaced by `<rpc>` or cut
-  to its host. An Etherscan key is kept in your browser's local storage, sent only to Smithy, and
-  scrubbed from every answer.
-- The only outside calls are to your RPC (through Anvil), Sourcify, the signature databases and, with a
-  key, Etherscan. They receive contract addresses and selectors, nothing else.
+- Smithy only writes to its own local fork. It never signs or sends anything to a real chain.
+- The server listens on 127.0.0.1 only, and refuses requests from other websites (it checks the `Host`
+  and `Origin` headers), so a web page can't control it through your browser.
+- Your RPC URL never appears in the page or in error messages. An Etherscan key stays in your browser's
+  local storage, is sent only to Smithy, and is removed from every answer.
+- The only outside calls go to your RPC (through Anvil), Sourcify, the signature databases and, if you
+  add a key, Etherscan. They receive contract addresses and function IDs, nothing else.
 
 ## Limits
 
-- The trade lab needs a Uniswap V2-style pool against the wrapped coin: PancakeSwap V2 on BSC, Uniswap
-  V2 on Ethereum and Base. V3 pools come in release 1.1.
-- One fork at a time, on BNB Smart Chain, Ethereum or Base. Any chain comes with release 3.
-- A function guessed from the bytecode has no known return types (except the usual token and ownership
-  functions), so its answer shows as raw hex.
-- Public RPCs can be slow or rate limited. If opening fails, paste your own RPC.
+- The trade lab needs a Uniswap V2-style pool against the chain's wrapped coin: PancakeSwap V2 on BSC,
+  Uniswap V2 on Ethereum and Base. V3 pools come later.
+- One fork at a time, on BNB Smart Chain, Ethereum or Base.
+- A guessed function (from unverified bytecode) has no known return types, except the common token and
+  ownership functions, so its answer shows as raw hex.
+- Public RPCs can be slow or rate limited. If opening a fork fails, paste your own RPC.
 
 ## Development
 
@@ -210,48 +221,50 @@ smithy -chain base -rpc https://your-node 0xToken
 # the Go side
 gofmt -l . && go vet ./... && go test ./...
 
-# fork tests: deploy the fixtures on a BSC fork, trade them and call them (needs anvil and forge)
+# fork tests: deploy the test tokens on a BSC fork, trade them and call them (needs anvil and forge)
 SMITHY_FORK_RPC=https://bsc-rpc.publicnode.com go test ./internal/workspace/ -v
 
-# the web app, with hot reload (run `go run ./cmd/smithy -no-open` alongside it)
+# the web app with hot reload (run `go run ./cmd/smithy -no-open` next to it)
 cd web && npm ci && npm run dev
 
-# rebuild the embedded app after changing web/
+# rebuild the web app that is built into the Go program, after changing web/
 cd web && npm run build
 ```
 
-The fixture tokens in [`testdata/fixtures`](testdata/fixtures) are small Solidity contracts made for the
-tests: a clean token, a 5%/10% tax token, a honeypot that blocks sales, a token whose owner can
-switch on a 100% sell fee, a vault with tuples and custom errors, and a proxy in front of it. The fork
-tests check that Smithy reports exactly what each one is built to do.
+The test tokens in [`testdata/fixtures`](testdata/fixtures) are small Solidity contracts made for the
+tests: a clean token, a 5% buy / 10% sell tax token, a honeypot that blocks sales, a token whose owner
+can switch on a 100% sell fee, a vault with tuples and custom errors, and a proxy in front of it. The
+fork tests check that Smithy reports exactly what each one is built to do, and that undo and reset put
+everything back.
 
-| Path | What |
+| Folder | What is in it |
 | --- | --- |
 | `cmd/smithy` | Flags, the web server, terminal mode |
-| `internal/anvil` | Start or attach Anvil, impersonated sends, snapshots, time travel |
-| `internal/chains` | Chain presets: router, factory, wrapped coin, public RPCs, explorer |
-| `internal/dex` | Find the pool, quote, buy and sell through a V2 router |
-| `internal/steps` | The step language parser |
-| `internal/lab` | The trade lab: runs steps on a token, measures tax |
-| `internal/contract` | The contract panel: ABI sources, proxies, selectors, calls, traces, state changes |
-| `internal/workspace` | One fork: the lab, the contract book and the shared undo history |
-| `internal/forktest` | Test helpers: fork BSC, build and deploy the fixtures |
-| `internal/evm` | ABI calls, calldata from a signature, revert reasons, token transfers |
-| `internal/server` | The local JSON API and the embedded web app |
+| `internal/anvil` | Start Anvil, send as any address, snapshots, time travel |
+| `internal/chains` | Chain settings: router, factory, wrapped coin, public RPCs, explorer |
+| `internal/dex` | Find the pool, get a quote, buy and sell through a V2 router |
+| `internal/steps` | Reads the step language (`buy 0.1, sell 40%`) |
+| `internal/lab` | The trade lab: runs steps on a token and measures tax |
+| `internal/contract` | The contract panel: ABIs, proxies, selectors, calls, traces, state changes |
+| `internal/workspace` | One fork: the lab, the loaded contracts and the shared undo history |
+| `internal/forktest` | Test helpers: fork BSC, build and deploy the test tokens |
+| `internal/evm` | ABI calls, calldata, failure reasons, token transfers |
+| `internal/server` | The local JSON API and the built-in web app |
 | `web/` | The React + Vite + TypeScript app |
 
 ## Roadmap
 
-Each release is finished and usable before the next starts.
+Smithy aims to cover the whole Foundry toolkit in one app. Each release is finished before the next
+starts.
 
-- **Release 1, trade lab**: fork, trade, see tax and reverts, undo.
-- **Release 2, contract panel** (Cast), this one: any contract's ABI from Sourcify or Etherscan, proxies
-  followed, selectors named for unverified code, a form for every function, calls as anyone, decoded
-  traces, events and storage changes.
+- **Release 1, trade lab** (done): fork, trade, see tax and failures, undo.
+- **Release 2, contract panel** (done): any contract's functions, proxies, unverified code, calls as
+  anyone, decoded traces, events and storage changes.
 - **Release 1.1, more pools**: Uniswap and PancakeSwap V3, multi-hop routes, more chains.
 - **Release 3, Anvil controls**: fork any chain at any block, set balances, edit storage and code, save
   and load state.
-- **Release 4, Forge dashboard**: build, tests, gas reports, fuzz failures and coverage for a Foundry project.
+- **Release 4, Forge dashboard**: build, tests, gas reports, fuzz failures and coverage for a Foundry
+  project.
 - **Release 5, Chisel console**: a Solidity scratchpad next to the fork.
 
 ## License

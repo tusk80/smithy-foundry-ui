@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Terminal mode: Ctrl+C at the step prompt now quits at once and stops Anvil, instead of waiting for Enter.
+- Smithy checks `anvil --version` at start, shows it, and warns when Anvil is older than Foundry 1.x.
+- A fork test checks that undo puts back the wallet's coin and tokens, the pool's reserves and the clock
+  exactly, and that reset returns the fork to its first block.
+
 ## v0.1.0: Trade lab and contract panel
 
 Trade lab:
