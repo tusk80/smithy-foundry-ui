@@ -149,7 +149,7 @@ func terminal(ctx context.Context, anvilBin, chainKey, rpc string, block uint64,
 	}
 	clean := func(s string) string { return strings.ReplaceAll(s, rpc, "<rpc>") }
 	fmt.Printf("forking %s...\n", c.Name)
-	ws, err := workspace.New(ctx, anvilBin, c, rpc, "", block, contract.NewBook())
+	ws, err := workspace.New(ctx, anvilBin, &c, rpc, "", block, contract.NewBook())
 	if err != nil {
 		return errors.New(clean(err.Error()))
 	}

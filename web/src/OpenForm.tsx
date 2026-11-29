@@ -15,6 +15,9 @@ const examples: Record<string, { label: string; token: string }[]> = {
   pol: [{ label: "LINK", token: "0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39" }],
 };
 
+/** The chain key for "any chain from my RPC". */
+const CUSTOM = "custom";
+
 interface Props {
   chains: Chain[];
   busy: boolean;
@@ -28,8 +31,9 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
   const [rpc, setRpc] = useState("");
   const [block, setBlock] = useState("");
   const [advanced, setAdvanced] = useState(false);
+  const custom = chain === CUSTOM;
   const current = chains.find((c) => c.key === chain);
-  const valid = token.trim() === "" || /^0x[0-9a-fA-F]{40}$/.test(token.trim());
+  const valid = (token.trim() === "" || /^0x[0-9a-fA-F]{40}$/.test(token.trim())) && (!custom || rpc.trim() !== "");
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -61,8 +65,35 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
               {c.name}
             </button>
           ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={custom}
+            className={custom ? "on" : ""}
+            onClick={() => setChain(CUSTOM)}
+          >
+            Other chain
+          </button>
         </div>
       </div>
+
+      {custom && (
+        <label className="field">
+          <span className="field-label">RPC URL of the chain</span>
+          <input
+            className="mono"
+            value={rpc}
+            onChange={(e) => setRpc(e.target.value)}
+            placeholder="https://…"
+            spellCheck={false}
+            autoComplete="off"
+          />
+          <span className="hint">
+            Any EVM chain Anvil can fork. {APP} reads its chain ID. The contract panel works on any chain; the trade lab
+            needs one of the chains above. The URL stays on this machine.
+          </span>
+        </label>
+      )}
 
       <label className="field">
         <span className="field-label">Token or contract (optional)</span>
@@ -75,7 +106,7 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
           autoComplete="off"
         />
       </label>
-      {examples[chain] && (
+      {!custom && examples[chain] && (
         <div className="examples">
           Try{" "}
           {examples[chain].map((x) => (
@@ -87,24 +118,26 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
       )}
 
       <button type="button" className="link disclose" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
-        {advanced ? "▾" : "▸"} RPC and block
+        {advanced ? "▾" : "▸"} {custom ? "Block" : "RPC and block"}
       </button>
       {advanced && (
         <div className="advanced">
-          <label className="field">
-            <span className="field-label">Your RPC URL (optional)</span>
-            <input
-              className="mono"
-              value={rpc}
-              onChange={(e) => setRpc(e.target.value)}
-              placeholder={current ? `default: ${current.rpc}` : ""}
-              spellCheck={false}
-              autoComplete="off"
-            />
-            <span className="hint">
-              Stays on this machine and is never shown in full. Public RPCs can be slow or rate limited.
-            </span>
-          </label>
+          {!custom && (
+            <label className="field">
+              <span className="field-label">Your RPC URL (optional)</span>
+              <input
+                className="mono"
+                value={rpc}
+                onChange={(e) => setRpc(e.target.value)}
+                placeholder={current ? `default: ${current.rpc}` : ""}
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <span className="hint">
+                Stays on this machine and is never shown in full. Public RPCs can be slow or rate limited.
+              </span>
+            </label>
+          )}
           <label className="field">
             <span className="field-label">Fork block (optional)</span>
             <input
@@ -124,7 +157,7 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
       <button type="submit" className="primary" disabled={!valid || busy}>
         {busy ? (
           <>
-            <Spinner /> Forking {current?.name}…
+            <Spinner /> Forking {current?.name ?? "the chain"}…
           </>
         ) : (
           "Start the fork"

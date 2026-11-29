@@ -198,6 +198,18 @@ function or(list: string[]) {
 function LabStart(props: { busy: boolean; error?: string; chain: Chain; onOpen: (token: string) => void }) {
   const { chain } = props;
   const [token, setToken] = useState("");
+  const dexes = chain.dexes ?? [];
+  if (dexes.length === 0) {
+    return (
+      <div className="open card">
+        <h1>Trade a token</h1>
+        <p className="lead">
+          {APP} knows no exchanges on {chain.name}, so the trade lab can't trade here. The contract panel works on any
+          chain.
+        </p>
+      </div>
+    );
+  }
   const valid = /^0x[0-9a-fA-F]{40}$/.test(token.trim());
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -207,9 +219,9 @@ function LabStart(props: { busy: boolean; error?: string; chain: Chain; onOpen: 
     <form className="open card" onSubmit={submit}>
       <h1>Trade a token</h1>
       <p className="lead">
-        Paste a token that trades on {or(chain.dexes.map((d) => d.name))} against W{chain.native} or{" "}
-        {or(chain.stables.map((s) => s.symbol))}. {APP} trades in its deepest pool, and you get a test wallet that can
-        buy, sell, wait and call the owner's functions, all on this fork.
+        Paste a token that trades on {or(dexes.map((d) => d.name))} against{" "}
+        {or([`W${chain.native}`, ...(chain.stables ?? []).map((s) => s.symbol)])}. {APP} trades in its deepest pool, and
+        you get a test wallet that can buy, sell, wait and call the owner's functions, all on this fork.
       </p>
       <input
         className="mono"

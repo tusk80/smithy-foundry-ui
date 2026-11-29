@@ -69,13 +69,23 @@ var ErrNoToken = errors.New("open a token in the trade lab first")
 // caller is the default wallet for contract calls: Anvil's first test account, impersonated.
 var caller = common.HexToAddress("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
 
-// New forks c from rpc with Anvil and returns an empty workspace.
-func New(ctx context.Context, anvilBin string, c chains.Chain, rpc, host string, block uint64, book *contract.Book) (*Workspace, error) {
+// New forks rpc with Anvil and returns an empty workspace. With a nil chain, the chain is the one
+// the RPC serves: its preset if Smithy has one, or a chain with no exchanges.
+func New(ctx context.Context, anvilBin string, c *chains.Chain, rpc, host string, block uint64, book *contract.Book) (*Workspace, error) {
 	node, err := anvil.Spawn(ctx, anvilBin, rpc, block)
 	if err != nil {
 		return nil, err
 	}
-	w, err := Attach(ctx, node, c, host, book)
+	if c == nil {
+		id, err := node.Client.ChainID(ctx)
+		if err != nil {
+			node.Close()
+			return nil, fmt.Errorf("ask the fork for its chain ID: %w", err)
+		}
+		found := chains.ForID(id.Int64())
+		c = &found
+	}
+	w, err := Attach(ctx, node, *c, host, book)
 	if err != nil {
 		node.Close()
 		return nil, err

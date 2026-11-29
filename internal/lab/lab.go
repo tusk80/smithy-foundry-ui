@@ -110,6 +110,9 @@ func Open(ctx context.Context, node *anvil.Node, c chains.Chain, token, pool com
 	if len(code) == 0 {
 		return nil, &NotTradableError{Reason: fmt.Sprintf("no contract at %s on %s", token.Hex(), c.Name)}
 	}
+	if len(c.DEXes) == 0 {
+		return nil, &NotTradableError{Reason: fmt.Sprintf("Smithy knows no exchanges on %s, so the trade lab can't trade there; the contract panel works on any chain", c.Name)}
+	}
 	markets, err := dex.Find(ctx, node, c, token)
 	if errors.Is(err, dex.ErrNoPool) {
 		return nil, &NotTradableError{Reason: err.Error()}

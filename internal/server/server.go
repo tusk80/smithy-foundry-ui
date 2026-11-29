@@ -125,23 +125,33 @@ func (s *Server) openFork(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	c, err := chains.ByKey(req.Chain)
-	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
-		return
+	// A preset chain, or any chain the user's own RPC serves.
+	var c *chains.Chain
+	var rpcs []string
+	name := "the chain"
+	if strings.TrimSpace(req.Chain) != chains.Custom {
+		preset, err := chains.ByKey(req.Chain)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		c, rpcs, name = &preset, preset.RPCs, preset.Name
 	}
 	addr := strings.TrimSpace(req.Address)
 	if addr != "" && !common.IsHexAddress(addr) {
 		fail(w, http.StatusBadRequest, "the address must be a 0x address")
 		return
 	}
-	rpcs := c.RPCs
 	if u := strings.TrimSpace(req.RPC); u != "" {
 		if p, err := url.Parse(u); err != nil || (p.Scheme != "http" && p.Scheme != "https" && p.Scheme != "ws" && p.Scheme != "wss") || p.Host == "" {
 			fail(w, http.StatusBadRequest, "the RPC must be an http(s) or ws(s) URL")
 			return
 		}
 		rpcs = []string{u}
+	}
+	if len(rpcs) == 0 {
+		fail(w, http.StatusBadRequest, "paste the RPC URL of the chain to fork")
+		return
 	}
 
 	s.mu.Lock()
@@ -175,7 +185,7 @@ func (s *Server) openFork(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, out, rpc)
 		return
 	}
-	fail(w, http.StatusBadGateway, "could not fork "+c.Name+" ("+strings.Join(errs, "; ")+"). Try again, or paste your own RPC.")
+	fail(w, http.StatusBadGateway, "could not fork "+name+" ("+strings.Join(errs, "; ")+"). Try again, or paste your own RPC.")
 }
 
 func (s *Server) closeFork(w http.ResponseWriter, r *http.Request) {

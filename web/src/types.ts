@@ -21,10 +21,10 @@ export interface Chain {
   name: string;
   native: string;
   wrapped: string;
-  dexes: Dex[];
-  stables: Coin[];
-  explorer: string;
-  rpc: string;
+  dexes: Dex[] | null; // null on a chain Smithy has no preset for
+  stables: Coin[] | null;
+  explorer: string; // "" when unknown
+  rpc?: string; // the public RPC used by default; presets only
 }
 
 /** One pool a token trades in. Depth is what it holds of the coin it pairs the token with, in the native coin. */

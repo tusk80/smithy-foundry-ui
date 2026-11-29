@@ -232,3 +232,32 @@ func (c Chain) Coin(a common.Address) (Coin, bool) {
 	}
 	return Coin{}, false
 }
+
+// Custom is the key of a chain forked from the user's own RPC that has no preset.
+const Custom = "custom"
+
+// known names other EVM chains and their coins, so a fork of one reads well. They have no
+// exchanges for the trade lab; the contract panel and the fork tools work on any chain.
+var known = map[int64][2]string{
+	10: {"OP Mainnet", "ETH"}, 25: {"Cronos", "CRO"}, 97: {"BNB Smart Chain Testnet", "tBNB"},
+	100: {"Gnosis", "xDAI"}, 130: {"Unichain", "ETH"}, 146: {"Sonic", "S"}, 204: {"opBNB", "BNB"},
+	250: {"Fantom", "FTM"}, 1101: {"Polygon zkEVM", "ETH"}, 5000: {"Mantle", "MNT"},
+	8217: {"Kaia", "KAIA"}, 17000: {"Holesky", "ETH"}, 42220: {"Celo", "CELO"},
+	43114: {"Avalanche C-Chain", "AVAX"}, 59144: {"Linea", "ETH"}, 80002: {"Polygon Amoy", "POL"},
+	80094: {"Berachain", "BERA"}, 81457: {"Blast", "ETH"}, 84532: {"Base Sepolia", "ETH"},
+	421614: {"Arbitrum Sepolia", "ETH"}, 534352: {"Scroll", "ETH"}, 560048: {"Hoodi", "ETH"},
+	11155111: {"Sepolia", "ETH"},
+}
+
+// ForID is the preset for a chain ID, or a chain with no exchanges for any other: named from a
+// short list of well-known chains, or "Chain 1234" with its coin called "coin".
+func ForID(id int64) Chain {
+	if c, ok := ByID(id); ok {
+		return c
+	}
+	c := Chain{Key: Custom, ID: id, Name: fmt.Sprintf("Chain %d", id), Native: "coin"}
+	if k, ok := known[id]; ok {
+		c.Name, c.Native = k[0], k[1]
+	}
+	return c
+}

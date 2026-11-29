@@ -20,6 +20,18 @@ func TestByKey(t *testing.T) {
 	}
 }
 
+func TestForID(t *testing.T) {
+	if c := ForID(56); c.Key != "bsc" || len(c.DEXes) == 0 {
+		t.Errorf("a preset's ID gives the preset: %+v", c)
+	}
+	if c := ForID(43114); c.Key != Custom || c.Name != "Avalanche C-Chain" || c.Native != "AVAX" || len(c.DEXes) != 0 {
+		t.Errorf("a known chain: %+v", c)
+	}
+	if c := ForID(999999); c.Name != "Chain 999999" || c.Native != "coin" {
+		t.Errorf("an unknown chain: %+v", c)
+	}
+}
+
 // Every chain needs a V2 exchange (the fork test fixtures launch on it) and a V3 exchange with a
 // quoter and fee tiers, and its stablecoins must not repeat the wrapped coin.
 func TestPresetsComplete(t *testing.T) {
