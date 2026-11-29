@@ -143,7 +143,7 @@ func parseStep(kind, word string, args []string) (Step, error) {
 }
 
 // nativeUnits are the words a buy may name its coin with; every buy is in the chain's native coin.
-var nativeUnits = map[string]bool{"bnb": true, "eth": true, "native": true}
+var nativeUnits = map[string]bool{"bnb": true, "eth": true, "pol": true, "matic": true, "native": true}
 
 func parseBuy(args []string) (Step, error) {
 	st := Step{Kind: KindBuy}

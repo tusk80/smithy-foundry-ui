@@ -11,6 +11,8 @@ const examples: Record<string, { label: string; token: string }[]> = {
     { label: "UNI", token: "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984" },
   ],
   base: [{ label: "cbBTC", token: "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf" }],
+  arb: [{ label: "ARB", token: "0x912CE59144191C1204E64559FE8253a0e49E6548" }],
+  pol: [{ label: "LINK", token: "0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39" }],
 };
 
 interface Props {

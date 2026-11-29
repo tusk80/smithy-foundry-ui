@@ -24,6 +24,8 @@ var liveTokens = map[string]common.Address{
 	"bsc":  common.HexToAddress("0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82"), // CAKE
 	"eth":  common.HexToAddress("0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984"), // UNI
 	"base": common.HexToAddress("0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf"), // cbBTC
+	"arb":  common.HexToAddress("0x912CE59144191C1204E64559FE8253a0e49E6548"), // ARB
+	"pol":  common.HexToAddress("0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39"), // LINK
 }
 
 // TestMarketsLive finds a real token's pools on each chain and, for the deepest pool of every
@@ -97,6 +99,9 @@ func simulate(t *testing.T, ctx context.Context, rc *rpc.Client, n *anvil.Node, 
 	key, _ := crypto.GenerateKey()
 	w := crypto.PubkeyToAddress(key.PublicKey)
 	spend := evm.Pow10(16) // 0.01 BNB or ETH
+	if m.Chain.Native == "POL" {
+		spend = evm.Ether(20)
+	}
 	quote := m.Quote(ctx, n, spend, true)
 	if quote == nil || quote.Sign() == 0 {
 		t.Errorf("%s: no quote for a buy", m.Describe())

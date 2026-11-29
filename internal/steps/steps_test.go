@@ -14,6 +14,7 @@ func TestParse(t *testing.T) {
 		{"buy 0.1, sell 40%, sell 2%, wait 1d, sell all", []string{"buy 0.1", "sell 40%", "sell 2%", "wait 1d", "sell all"}},
 		{"but 0.1 sell 40 sell 2", []string{"buy 0.1", "sell 40%", "sell 2%"}},
 		{"buy 0.5bnb then sell 100%", []string{"buy 0.5", "sell all"}},
+		{"buy 20 pol, buy 1matic", []string{"buy 20", "buy 1"}},
 		{"sell 1000 tokens; transfer 10%", []string{"sell 1000 tokens", "transfer 10%"}},
 		{"wait 90s\nwait 2 h\nwait 1w", []string{"wait 1m30s", "wait 2h", "wait 1w"}},
 		{"as owner call setFees(uint256,address) 5 me", []string{"as owner call setFees(uint256,address) 5 me"}},

@@ -39,10 +39,10 @@ type Coin struct {
 
 // Chain is one network.
 type Chain struct {
-	Key      string         `json:"key"` // short name used by the API and flags: bsc, eth, base
+	Key      string         `json:"key"` // short name used by the API and flags: bsc, eth, base, arb, pol
 	ID       int64          `json:"id"`
 	Name     string         `json:"name"`
-	Native   string         `json:"native"` // BNB, ETH
+	Native   string         `json:"native"` // BNB, ETH, POL
 	Wrapped  common.Address `json:"wrapped"`
 	DEXes    []DEX          `json:"dexes"`    // where the trade lab looks for a token's pools
 	Stables  []Coin         `json:"stables"`  // what a token may be paired with besides the wrapped coin
@@ -57,7 +57,7 @@ var (
 )
 
 var (
-	// Uniswap V3's addresses on Ethereum.
+	// Uniswap V3 has the same addresses on Ethereum, Arbitrum and Polygon.
 	uniV3Factory = common.HexToAddress("0x1F98431c8aD98523631AE4a59f267346ea31F984")
 	uniV3Quoter  = common.HexToAddress("0x61fFE014bA17989E743c5F6cB21bF9697530B21e")
 	uniV3Router  = common.HexToAddress("0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45")
@@ -128,12 +128,51 @@ var All = []Chain{
 		Explorer: "https://basescan.org",
 		RPCs:     []string{"https://base-rpc.publicnode.com", "https://mainnet.base.org"},
 	},
+	{
+		Key: "arb", ID: 42161, Name: "Arbitrum One", Native: "ETH",
+		Wrapped: common.HexToAddress("0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"),
+		DEXes: []DEX{
+			{
+				Name: "SushiSwap V2", Kind: V2,
+				Router:  common.HexToAddress("0x1b02dA8Cb0d097eB8D57A175b88c7D8b47997506"),
+				Factory: common.HexToAddress("0xc35DADB65012eC5796536bD9864eD8773aBc74C4"),
+			},
+			{Name: "Uniswap V3", Kind: V3, Fees: uniswapFees, Router: uniV3Router, Factory: uniV3Factory, Quoter: uniV3Quoter},
+		},
+		Stables: []Coin{
+			{"USDC", common.HexToAddress("0xaf88d065e77c8cC2239327C5EDb3A432268e5831"), 6},
+			{"USDT", common.HexToAddress("0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9"), 6},
+		},
+		Explorer: "https://arbiscan.io",
+		RPCs:     []string{"https://arbitrum-one-rpc.publicnode.com", "https://arb1.arbitrum.io/rpc"},
+	},
+	{
+		Key: "pol", ID: 137, Name: "Polygon", Native: "POL",
+		Wrapped: common.HexToAddress("0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270"),
+		DEXes: []DEX{
+			{
+				Name: "QuickSwap V2", Kind: V2,
+				Router:  common.HexToAddress("0xa5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff"),
+				Factory: common.HexToAddress("0x5757371414417b8C6CAad45bAeF941aBc7d3Ab32"),
+			},
+			{Name: "Uniswap V3", Kind: V3, Fees: uniswapFees, Router: uniV3Router, Factory: uniV3Factory, Quoter: uniV3Quoter},
+		},
+		Stables: []Coin{
+			{"USDC", common.HexToAddress("0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"), 6},
+			{"USDT", common.HexToAddress("0xc2132D05D31c914a87C6611C10748AEb04B58e8F"), 6},
+		},
+		Explorer: "https://polygonscan.com",
+		RPCs:     []string{"https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com"},
+	},
 }
 
 // aliases are other names people type for a chain.
-var aliases = map[string]string{"bnb": "bsc", "ethereum": "eth", "mainnet": "eth"}
+var aliases = map[string]string{
+	"bnb": "bsc", "ethereum": "eth", "mainnet": "eth", "arbitrum": "arb", "arb1": "arb",
+	"polygon": "pol", "matic": "pol",
+}
 
-// Keys lists the preset keys for messages: "bsc, eth or base".
+// Keys lists the preset keys for messages: "bsc, eth, base, arb or pol".
 func Keys() string {
 	keys := make([]string, len(All))
 	for i, c := range All {
@@ -142,7 +181,7 @@ func Keys() string {
 	return strings.Join(keys[:len(keys)-1], ", ") + " or " + keys[len(keys)-1]
 }
 
-// ByKey finds a preset by its key, an alias or its chain ID ("bsc", "ethereum", "56").
+// ByKey finds a preset by its key, an alias or its chain ID ("bsc", "arbitrum", "56").
 func ByKey(key string) (Chain, error) {
 	key = strings.ToLower(strings.TrimSpace(key))
 	if k, ok := aliases[key]; ok {
@@ -176,7 +215,7 @@ func (c Chain) FirstDEX(kind string) (DEX, bool) {
 	return DEX{}, false
 }
 
-// WrappedCoin is the wrapped native coin as a Coin: WBNB, WETH.
+// WrappedCoin is the wrapped native coin as a Coin: WBNB, WETH, WPOL.
 func (c Chain) WrappedCoin() Coin {
 	return Coin{Symbol: "W" + c.Native, Address: c.Wrapped, Decimals: 18}
 }
