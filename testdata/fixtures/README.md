@@ -1,7 +1,7 @@
 # Test fixtures
 
 Small tokens that Smithy's fork tests deploy onto a local Anvil fork of BNB Smart Chain, give a
-PancakeSwap V2 pool, and trade through the lab. They are test fixtures only.
+PancakeSwap V2 or V3 pool, and trade through the lab. They are test fixtures only.
 
 | Token | What it does | What the lab must show |
 | --- | --- | --- |

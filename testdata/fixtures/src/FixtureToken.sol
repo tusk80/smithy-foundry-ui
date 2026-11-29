@@ -13,7 +13,8 @@ abstract contract FixtureToken {
     uint8 public constant decimals = 18;
     uint256 public totalSupply;
     address public owner;
-    address public immutable pair;
+    /// @dev The pool trades go through: the V2 pair made at deploy, or a V3 pool set later.
+    address public pair;
 
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
@@ -36,6 +37,11 @@ abstract contract FixtureToken {
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
         _;
+    }
+
+    /// @dev Points the buy and sell checks at another pool, such as a V3 pool made after deploy.
+    function setPair(address pool) external onlyOwner {
+        pair = pool;
     }
 
     function approve(address spender, uint256 value) external returns (bool) {

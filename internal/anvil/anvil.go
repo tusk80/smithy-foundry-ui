@@ -105,10 +105,15 @@ func (n *Node) Close() {
 // Send sends a transaction from any address (impersonated) with a fixed gas limit, so a call that
 // reverts is mined and can be read rather than refused at gas estimation, and waits for it.
 func (n *Node) Send(ctx context.Context, from, to common.Address, value *big.Int, data []byte) (*types.Receipt, error) {
+	return n.SendGas(ctx, from, to, value, data, 3_000_000)
+}
+
+// SendGas is Send with another gas limit, for heavy calls such as creating a V3 pool.
+func (n *Node) SendGas(ctx context.Context, from, to common.Address, value *big.Int, data []byte, gas uint64) (*types.Receipt, error) {
 	if err := n.RPC.CallContext(ctx, nil, "anvil_impersonateAccount", from); err != nil {
 		return nil, fmt.Errorf("impersonate %s: %w", from.Hex(), err)
 	}
-	tx := map[string]any{"from": from, "to": to, "data": hexutil.Bytes(data), "gas": hexutil.Uint64(3_000_000)}
+	tx := map[string]any{"from": from, "to": to, "data": hexutil.Bytes(data), "gas": hexutil.Uint64(gas)}
 	if value != nil {
 		tx["value"] = (*hexutil.Big)(value)
 	}

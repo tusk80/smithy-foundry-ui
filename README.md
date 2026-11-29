@@ -262,8 +262,8 @@ smithy -chain base -rpc https://your-node 0xToken
 # the Go side
 gofmt -l . && go vet ./... && go test ./...
 
-# fork tests: deploy the test tokens on a BSC fork, trade them and call them, and trade CAKE's
-# PancakeSwap V3 pools (needs anvil and forge)
+# fork tests: deploy the test tokens on a BSC fork with V2 and V3 pools, trade them and call them,
+# and trade CAKE's PancakeSwap V3 pools (needs anvil and forge)
 SMITHY_FORK_RPC=https://bsc-rpc.publicnode.com go test ./internal/workspace/ -v
 
 # live checks, read only: every preset address against its real chain, and a buy and sale of a real

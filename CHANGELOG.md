@@ -11,6 +11,8 @@ More pools (release 1.1):
 - A V3 pool refusing a taxed sale ("IIA") is explained, with a pointer to the token's V2 pool.
 - Arbitrum One (SushiSwap V2, Uniswap V3) and Polygon (QuickSwap V2, Uniswap V3).
 - Live tests check every preset address on its chain and simulate a buy and sale in each kind of pool.
+- Fork tests trade fixture tokens in PancakeSwap V3 pools and through USDT, check which pool the lab picks, and
+  see a taxed sale refused by a V3 pool.
 
 Release 1 follow-ups:
 

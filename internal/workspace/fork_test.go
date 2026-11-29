@@ -197,6 +197,90 @@ func TestV3Pools(t *testing.T) {
 	}
 }
 
+// Which pool the lab picks, and trades on fixture tokens in V3 pools and through a stablecoin.
+func TestRoutes(t *testing.T) {
+	ws, ctx := open(t)
+	c := ws.Fork.Chain
+	opened := func(t *testing.T, token common.Address, dex, fee, via string) {
+		t.Helper()
+		if _, err := ws.OpenToken(ctx, token, common.Address{}); err != nil {
+			t.Fatal(err)
+		}
+		info := ws.Lab().Info
+		for _, p := range info.Pools {
+			t.Logf("  %s %s %s paired with %s, %s BNB deep", p.Address, p.DEX, p.Fee, p.Paired, p.Depth)
+		}
+		if info.DEX != dex || info.Fee != fee || info.Via != via {
+			t.Errorf("the lab trades on %s %s via %q, want %s %s via %q", info.DEX, info.Fee, info.Via, dex, fee, via)
+		}
+	}
+
+	t.Run("V3 only", func(t *testing.T) {
+		token, _ := forktest.LaunchV3(t, ctx, ws.Node(), c, "CleanToken", 10, 2500)
+		opened(t, token, "PancakeSwap V3", "0.25%", "")
+		out := run(t, ctx, ws, "buy 0.1, sell 40%, sell all")
+		for _, r := range out {
+			if !r.OK {
+				t.Errorf("%s did not go through: %s %s", r.Step, r.Why, r.Error)
+			}
+			near(t, r, 0)
+		}
+		if out[2].Held != "0" {
+			t.Errorf("after sell all the wallet holds %s", out[2].Held)
+		}
+	})
+
+	t.Run("V3 refuses a taxed sale", func(t *testing.T) {
+		token, _ := forktest.LaunchV3(t, ctx, ws.Node(), c, "TaxToken", 10, 10000)
+		opened(t, token, "PancakeSwap V3", "1%", "")
+		out := run(t, ctx, ws, "buy 0.1, sell 50%, transfer 10%")
+		near(t, out[0], 5)
+		if !out[1].Reverted || !strings.Contains(out[1].Why, `"IIA"`) || !strings.Contains(out[1].Note, "V3 pools never accept") {
+			t.Errorf("a taxed sale into a V3 pool should revert with IIA and a note, got reverted=%v why=%q note=%q", out[1].Reverted, out[1].Why, out[1].Note)
+		}
+		if !out[2].OK {
+			t.Errorf("a wallet-to-wallet transfer should work: %s %s", out[2].Why, out[2].Error)
+		}
+	})
+
+	t.Run("a deep V3 pool beats a thin V2 pair", func(t *testing.T) {
+		token, _ := forktest.LaunchV3(t, ctx, ws.Node(), c, "CleanToken", 9, 500)
+		forktest.AddV2(t, ctx, ws.Node(), c, token, 1)
+		opened(t, token, "PancakeSwap V3", "0.05%", "")
+		if n := len(ws.Lab().Info.Pools); n != 2 {
+			t.Errorf("the lab should list the V2 pair too, found %d pools", n)
+		}
+	})
+
+	t.Run("a deep V2 pair beats a thin V3 pool, and the user can switch", func(t *testing.T) {
+		token := forktest.Launch(t, ctx, ws.Node(), c, "CleanToken")
+		v3 := forktest.AddV3(t, ctx, ws.Node(), c, token, 1, 2500)
+		opened(t, token, "PancakeSwap V2", "", "")
+		if out := run(t, ctx, ws, "buy 0.1, sell all"); !out[0].OK || !out[1].OK {
+			t.Errorf("trading on V2: %+v", out)
+		}
+		s, err := ws.OpenToken(ctx, token, v3)
+		if err != nil || s.Info.DEX != "PancakeSwap V3" {
+			t.Fatalf("switching to the V3 pool: %v %s", err, s.Info.DEX)
+		}
+		if out := run(t, ctx, ws, "buy 0.1, sell all"); !out[0].OK || !out[1].OK {
+			t.Errorf("trading on the thin V3 pool: %+v", out)
+		}
+	})
+
+	t.Run("a taxed token paired with USDT", func(t *testing.T) {
+		usdt := c.Stables[0]
+		token := forktest.LaunchAgainst(t, ctx, ws.Node(), c, "TaxToken", usdt.Address, evm.Ether(5))
+		opened(t, token, "PancakeSwap V2", "", "USDT")
+		out := run(t, ctx, ws, "buy 0.1, sell 50%")
+		near(t, out[0], 5)
+		near(t, out[1], 10)
+		if !out[1].OK {
+			t.Errorf("selling back through USDT: %s %s", out[1].Why, out[1].Error)
+		}
+	})
+}
+
 func args(vals ...any) []json.RawMessage {
 	out := make([]json.RawMessage, len(vals))
 	for i, v := range vals {
