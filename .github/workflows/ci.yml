@@ -39,6 +39,20 @@ jobs:
       - name: The embedded build is up to date
         run: git diff --exit-code -- ../internal/server/dist || (echo "run 'npm run build' in web/ and commit internal/server/dist" && exit 1)
 
+  live:
+    # Checks every preset address against its real chain and simulates trades with eth_simulateV1,
+    # read only, through public RPCs that can be slow or rate limited, so it reports without blocking.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./internal/chains/ ./internal/dex/ -run Live -v
+        env:
+          SMITHY_LIVE: "1"
+
   fork:
     # Trades the fixture tokens on a BNB Smart Chain fork through a public RPC, which can be slow
     # or rate limited, so it reports without blocking.

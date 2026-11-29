@@ -14,13 +14,14 @@ for example, whether a token lets you buy but never sell before anyone puts mone
 
 - **Trade a token step by step** (the trade lab). Type `buy 0.1, sell 40%, wait 1d, sell all`. After
   each step you see what you paid, what you got, the hidden tax the token took, every token transfer,
-  and the gas used. If a step fails, you see which contract refused and why.
+  and the gas used. If a step fails, you see which contract refused and why. Smithy finds the token's
+  deepest pool, on a V2 or V3 exchange, paired with the chain's coin or a stablecoin.
 - **Call any contract** (the contract panel). Smithy finds the contract's functions, even when the code
   is not verified, and gives you a form for each one. Call it as your test wallet, the owner, or any
   address, and see what changed.
 - **Undo anything.** Every step is saved, so you can go back one step or to the very start.
 
-It works on BNB Smart Chain, Ethereum and Base.
+It works on BNB Smart Chain, Ethereum, Base, Arbitrum and Polygon.
 
 ## Quick start
 
@@ -48,6 +49,8 @@ never shown in full.
 | Word | Meaning |
 | --- | --- |
 | Fork | A local copy of a real chain. It starts identical to the real one, and from then on only you change it. |
+| Pool | A contract holding two tokens that people trade against each other, such as a token and WBNB. |
+| V2, V3 | The two common kinds of exchange. A V2 pool spreads its money over every price; a V3 pool puts it in price ranges and charges one of a few fees (a "fee tier"). |
 | Anvil | The Foundry tool that runs the fork. Smithy starts and stops it for you. |
 | RPC | The web address Smithy reads the real chain from. |
 | Tax | The share a token takes for itself when you buy, sell or send it. |
@@ -65,7 +68,7 @@ what Smithy found in a few seconds:
 ```text
 $ smithy -chain bsc 0xFB2cDc96A9540511376faaEeDa27CF3813c809b2 buy 0.1, sell 40%, transfer 10%
 token   BNBunnies (BNBunnies) 0xFB2cDc96A9540511376faaEeDa27CF3813c809b2 on BNB Smart Chain
-pair    0x8237cDc98884fBfe0325359a60bDdf7aC761022C on PancakeSwap V2, holding 601334486349.709854 BNBunnies and 8.481785 WBNB
+pool    0x8237cDc98884fBfe0325359a60bDdf7aC761022C on PancakeSwap V2, paired with WBNB, holding 601334486349.709854 BNBunnies and 8.481785 WBNB
 owner   0x0000000000000000000000000000000000000000
 fork    block 136316406, trading as 0xDFd85C4C41fBA170A2466A079F0880d1c2A23340
 
@@ -90,12 +93,40 @@ fork at block 136316406 with an archive RPC: `-block 136316406 -rpc <your archiv
 
 ## The trade lab
 
+### Which pool
+
+When you open a token, Smithy asks every exchange listed for the chain whether it has a pool for
+the token: a V2 pair, and a V3 pool in each fee tier, against the wrapped coin and against each
+stablecoin.
+
+| Chain | `-chain` | Exchanges | Paired with |
+| --- | --- | --- | --- |
+| BNB Smart Chain | `bsc` | PancakeSwap V2, PancakeSwap V3 | WBNB, USDT, USDC |
+| Ethereum | `eth` | Uniswap V2, Uniswap V3 | WETH, USDC, USDT |
+| Base | `base` | Uniswap V2, Uniswap V3 | WETH, USDC |
+| Arbitrum One | `arb` | SushiSwap V2, Uniswap V3 | WETH, USDC, USDT |
+| Polygon | `pol` | QuickSwap V2, Uniswap V3 | WPOL, USDC, USDT |
+
+Pools are ranked by depth: how much a pool holds of the coin it pairs the token with, valued in the
+chain's coin. The lab trades in the deepest one, because a trade moves its price least. The token card
+lists the others, deepest first, and you can switch to any of them; in the terminal, pass `-pool`.
+Your steps so far stay on the fork and can still be undone.
+
+A token paired with a stablecoin is traded through the stablecoin's own pool with the wrapped coin on
+the same exchange: `buy 0.1` on a USDT pool spends 0.1 BNB on USDT, then the USDT on the token.
+
+**Taxed tokens on V3.** A V3 pool checks that it received every token it was promised, so it refuses a
+sale when the token takes a cut on the way in. Real sellers hit the same wall. The lab says so, and if
+the token also has a V2 pool, which accepts taxed sales, it suggests switching there to measure the tax.
+
+### Steps
+
 Type steps in the bar, or click the buttons under it. Put several steps on one line, separated by
 commas.
 
 | Step | What it does |
 | --- | --- |
-| `buy 0.1` | Spend 0.1 BNB (or ETH) on the token |
+| `buy 0.1` | Spend 0.1 of the chain's coin (BNB, ETH or POL) on the token |
 | `sell 40%` · `sell all` · `sell 1000 tokens` | Sell part of what you hold, or an exact amount |
 | `transfer 10%` | Send tokens to a new wallet and check how many arrive (finds a transfer tax) |
 | `wait 1d` · `wait 30m` · `wait 2w` | Move the fork's clock forward |
@@ -158,9 +189,10 @@ smithy -chain base -rpc https://your-node 0xToken
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-chain` | `bsc` | `bsc`, `eth` or `base` |
+| `-chain` | `bsc` | `bsc`, `eth`, `base`, `arb` or `pol` |
 | `-rpc` | a public RPC | RPC to fork from (also `SMITHY_RPC`) |
 | `-block` | latest | Fork at this block (needs an archive RPC) |
+| `-pool` | the deepest | Trade in this pool of the token (the others are printed when it opens) |
 | `-addr` | `127.0.0.1:8420` | Where the web app listens. Smithy refuses anything but localhost. |
 | `-anvil-bin` | `anvil` | Path to the Anvil program |
 | `-no-open` | off | Don't open the browser |
@@ -182,9 +214,16 @@ smithy -chain base -rpc https://your-node 0xToken
 
 - **One program.** The React app is built into the Go program, so there is nothing else to run. Smithy
   starts Anvil when you open a fork and stops it when you close Smithy.
-- **Trades** go through the chain's Uniswap V2-style router, using the swap functions made for taxed
-  tokens. So a taxed trade still goes through, and the tax shows up as the gap between the quote and
-  what arrived.
+- **Finding pools** asks each exchange's factory (`getPair`, `getPool` per fee tier), side by side.
+  Depth is the pool's balance of the coin it pairs the token with; a stablecoin balance is valued
+  through the exchange's own pool between the stablecoin and the wrapped coin.
+- **Trades on V2** go through the exchange's router, using the swap functions made for taxed tokens.
+  So a taxed trade still goes through, and the tax shows up as the gap between the quote and what
+  arrived.
+- **Trades on V3** go through the exchange's SwapRouter02-style router (Uniswap SwapRouter02,
+  PancakeSwap Smart Router). A buy is one `exactInput` with the coin attached, which the router wraps;
+  a sale is `exactInput` paid to the router, then `unwrapWETH9` to your wallet, in one `multicall`.
+  Quotes come from the exchange's QuoterV2.
 - **No private keys.** The trading wallet is a new address given coins with `anvil_setBalance`, and
   every transaction is sent with `anvil_impersonateAccount`.
 - **Undo** saves a snapshot (`evm_snapshot`) before every step and goes back to it (`evm_revert`).
@@ -208,9 +247,11 @@ smithy -chain base -rpc https://your-node 0xToken
 
 ## Limits
 
-- The trade lab needs a Uniswap V2-style pool against the chain's wrapped coin: PancakeSwap V2 on BSC,
-  Uniswap V2 on Ethereum and Base. V3 pools come later.
-- One fork at a time, on BNB Smart Chain, Ethereum or Base.
+- The trade lab trades on the exchanges in the table above. Uniswap V4, Aerodrome and Velodrome,
+  Curve, and launchpad bonding curves are not covered yet, and a route passes through one stablecoin at
+  most.
+- A V3 pool's depth counts all the money in it, including price ranges far from the current price.
+- One fork at a time, on BNB Smart Chain, Ethereum, Base, Arbitrum or Polygon.
 - A guessed function (from unverified bytecode) has no known return types, except the common token and
   ownership functions, so its answer shows as raw hex.
 - Public RPCs can be slow or rate limited. If opening a fork fails, paste your own RPC.
@@ -221,8 +262,13 @@ smithy -chain base -rpc https://your-node 0xToken
 # the Go side
 gofmt -l . && go vet ./... && go test ./...
 
-# fork tests: deploy the test tokens on a BSC fork, trade them and call them (needs anvil and forge)
+# fork tests: deploy the test tokens on a BSC fork, trade them and call them, and trade CAKE's
+# PancakeSwap V3 pools (needs anvil and forge)
 SMITHY_FORK_RPC=https://bsc-rpc.publicnode.com go test ./internal/workspace/ -v
+
+# live checks, read only: every preset address against its real chain, and a buy and sale of a real
+# token in each kind of pool, simulated with eth_simulateV1 on the public RPCs (no Anvil needed)
+SMITHY_LIVE=1 go test ./internal/chains/ ./internal/dex/ -run Live -v
 
 # the web app with hot reload (run `go run ./cmd/smithy -no-open` next to it)
 cd web && npm ci && npm run dev
@@ -241,8 +287,8 @@ everything back.
 | --- | --- |
 | `cmd/smithy` | Flags, the web server, terminal mode |
 | `internal/anvil` | Start Anvil, send as any address, snapshots, time travel |
-| `internal/chains` | Chain settings: router, factory, wrapped coin, public RPCs, explorer |
-| `internal/dex` | Find the pool, get a quote, buy and sell through a V2 router |
+| `internal/chains` | Chain settings: exchanges, wrapped coin, stablecoins, public RPCs, explorer |
+| `internal/dex` | Find a token's pools, rank them, quote, buy and sell through V2 and V3 routers |
 | `internal/steps` | Reads the step language (`buy 0.1, sell 40%`) |
 | `internal/lab` | The trade lab: runs steps on a token and measures tax |
 | `internal/contract` | The contract panel: ABIs, proxies, selectors, calls, traces, state changes |
@@ -260,7 +306,8 @@ starts.
 - **Release 1, trade lab** (done): fork, trade, see tax and failures, undo.
 - **Release 2, contract panel** (done): any contract's functions, proxies, unverified code, calls as
   anyone, decoded traces, events and storage changes.
-- **Release 1.1, more pools**: Uniswap and PancakeSwap V3, multi-hop routes, more chains.
+- **Release 1.1, more pools** (done): Uniswap and PancakeSwap V3, the deepest pool, routes through
+  stablecoins, Arbitrum and Polygon.
 - **Release 3, Anvil controls**: fork any chain at any block, set balances, edit storage and code, save
   and load state.
 - **Release 4, Forge dashboard**: build, tests, gas reports, fuzz failures and coverage for a Foundry

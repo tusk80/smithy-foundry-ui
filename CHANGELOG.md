@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+More pools (release 1.1):
+
+- The trade lab finds every pool of a token: V2 pairs and V3 pools in each fee tier, against the wrapped coin, USDT or USDC.
+- It trades in the deepest pool and lists the others, deepest first; switch pools from the token card or with `-pool`.
+- Uniswap V3 and PancakeSwap V3: quotes from QuoterV2, trades through SwapRouter02 and the PancakeSwap Smart Router.
+- Tokens paired with a stablecoin trade through the stablecoin's pool with the wrapped coin.
+- A V3 pool refusing a taxed sale ("IIA") is explained, with a pointer to the token's V2 pool.
+- Arbitrum One (SushiSwap V2, Uniswap V3) and Polygon (QuickSwap V2, Uniswap V3).
+- Live tests check every preset address on its chain and simulate a buy and sale in each kind of pool.
+
+Release 1 follow-ups:
+
 - Terminal mode: Ctrl+C at the step prompt now quits at once and stops Anvil, instead of waiting for Enter.
 - Smithy checks `anvil --version` at start, shows it, and warns when Anvil is older than Foundry 1.x.
 - A fork test checks that undo puts back the wallet's coin and tokens, the pool's reserves and the clock
