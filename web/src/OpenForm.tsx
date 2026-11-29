@@ -1,0 +1,132 @@
+import { useState, type FormEvent } from "react";
+import type { Chain } from "./types";
+import { Spinner } from "./bits";
+import { APP } from "./name";
+
+// Addresses anyone can try: tokens with deep, plain pools.
+const examples: Record<string, { label: string; token: string }[]> = {
+  bsc: [{ label: "CAKE", token: "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82" }],
+  eth: [{ label: "PEPE", token: "0x6982508145454Ce325dDbE47a25d4ec3d2311933" }],
+};
+
+interface Props {
+  chains: Chain[];
+  busy: boolean;
+  error?: string;
+  onOpen: (req: { chain: string; address?: string; rpc?: string; block?: number }) => void;
+}
+
+export function OpenForm({ chains, busy, error, onOpen }: Props) {
+  const [chain, setChain] = useState("bsc");
+  const [token, setToken] = useState("");
+  const [rpc, setRpc] = useState("");
+  const [block, setBlock] = useState("");
+  const [advanced, setAdvanced] = useState(false);
+  const current = chains.find((c) => c.key === chain);
+  const valid = token.trim() === "" || /^0x[0-9a-fA-F]{40}$/.test(token.trim());
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!valid || busy) return;
+    const b = parseInt(block, 10);
+    onOpen({ chain, address: token.trim() || undefined, rpc: rpc.trim() || undefined, block: b > 0 ? b : undefined });
+  };
+
+  return (
+    <form className="open card" onSubmit={submit}>
+      <h1>Start a fork</h1>
+      <p className="lead">
+        {APP} forks the chain into a local Anvil node. Trade a token step by step, or call any function of any contract
+        as any address. Every change is real on the fork, can be undone, and never reaches the chain.
+      </p>
+
+      <div className="field">
+        <span className="field-label">Chain</span>
+        <div className="seg" role="radiogroup" aria-label="Chain">
+          {chains.map((c) => (
+            <button
+              type="button"
+              key={c.key}
+              role="radio"
+              aria-checked={chain === c.key}
+              className={chain === c.key ? "on" : ""}
+              onClick={() => setChain(c.key)}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <label className="field">
+        <span className="field-label">Token or contract (optional)</span>
+        <input
+          className="mono"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder="0x…"
+          spellCheck={false}
+          autoComplete="off"
+        />
+      </label>
+      {examples[chain] && (
+        <div className="examples">
+          Try{" "}
+          {examples[chain].map((x) => (
+            <button type="button" className="link" key={x.token} onClick={() => setToken(x.token)}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <button type="button" className="link disclose" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
+        {advanced ? "▾" : "▸"} RPC and block
+      </button>
+      {advanced && (
+        <div className="advanced">
+          <label className="field">
+            <span className="field-label">Your RPC URL (optional)</span>
+            <input
+              className="mono"
+              value={rpc}
+              onChange={(e) => setRpc(e.target.value)}
+              placeholder={current ? `default: ${current.rpc}` : ""}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <span className="hint">
+              Stays on this machine and is never shown in full. Public RPCs can be slow or rate limited.
+            </span>
+          </label>
+          <label className="field">
+            <span className="field-label">Fork block (optional)</span>
+            <input
+              className="mono"
+              value={block}
+              onChange={(e) => setBlock(e.target.value.replace(/\D/g, ""))}
+              placeholder="latest"
+              inputMode="numeric"
+            />
+            <span className="hint">An older block needs an archive RPC.</span>
+          </label>
+        </div>
+      )}
+
+      {error && <div className="alert">{error}</div>}
+
+      <button type="submit" className="primary" disabled={!valid || busy}>
+        {busy ? (
+          <>
+            <Spinner /> Forking {current?.name}…
+          </>
+        ) : (
+          "Start the fork"
+        )}
+      </button>
+      {busy && (
+        <p className="hint center">The first fork fetches the token's state from the RPC, usually 5 to 30 seconds.</p>
+      )}
+    </form>
+  );
+}

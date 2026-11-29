@@ -1,0 +1,207 @@
+// Shapes of the Go API's JSON (internal/server, internal/lab).
+
+export interface Chain {
+  key: string;
+  id: number;
+  name: string;
+  native: string;
+  dex: string;
+  explorer: string;
+  rpc: string;
+}
+
+export interface Info {
+  chain_id: number;
+  chain_key: string;
+  explorer: string;
+  chain: string;
+  native: string;
+  dex: string;
+  token: string;
+  name?: string;
+  symbol?: string;
+  decimals: number;
+  total_supply?: string;
+  owner?: string;
+  pair: string;
+  pool_token?: string;
+  pool_native?: string;
+  block: number;
+  wallet: string;
+}
+
+export interface Move {
+  from: string;
+  to: string;
+  from_addr: string;
+  to_addr: string;
+  amount: string;
+}
+
+export interface Result {
+  step: string;
+  symbol?: string;
+  kind: string;
+  ok: boolean;
+  reverted?: boolean;
+  error?: string;
+  why?: string;
+  paid?: string;
+  got?: string;
+  expected?: string;
+  tax_pct?: number;
+  gas?: number;
+  tx?: string;
+  moves?: Move[];
+  held: string;
+  worth?: string;
+  clock: string;
+  note?: string;
+}
+
+export interface Fork {
+  chain: Chain;
+  block: number;
+  rpc: string;
+  caller: string;
+}
+
+export interface Entry {
+  kind: "lab" | "call";
+  lab?: Result;
+  call?: TxResult;
+}
+
+export interface State {
+  fork: Fork;
+  lab: Info | null;
+  history: Entry[];
+}
+
+export interface ForkReply extends State {
+  opened: "lab" | "contract" | "";
+  note?: string;
+}
+
+export interface StepsReply extends State {
+  results: Result[];
+  error?: string;
+}
+
+export interface NoteReply extends State {
+  note: string;
+}
+
+export interface Param {
+  name: string;
+  type: string;
+  components?: Param[];
+}
+
+export interface Fn {
+  selector: string;
+  name: string;
+  signature: string;
+  inputs: Param[];
+  outputs: Param[];
+  mutability: "view" | "pure" | "nonpayable" | "payable" | "unknown";
+  guessed: boolean;
+  proxy: boolean;
+}
+
+export interface Proxy {
+  kind: string;
+  implementation: string;
+  beacon?: string;
+  admin?: string;
+}
+
+export interface ContractInfo {
+  address: string;
+  name: string;
+  code_size: number;
+  balance: string;
+  source: string;
+  notes: string[] | null;
+  proxy?: Proxy;
+  owner?: string;
+  token?: { name: string; symbol: string; decimals: number };
+  functions: Fn[];
+  unnamed: number;
+}
+
+export interface Value {
+  name?: string;
+  type: string;
+  value: string | boolean | Value[];
+}
+
+export interface CallRequest {
+  address: string;
+  selector: string;
+  signature?: string;
+  args: unknown[];
+  data?: string;
+  from: string;
+  value?: string;
+}
+
+export interface ReadResult {
+  ok: boolean;
+  outputs?: Value[];
+  raw?: string;
+  reason?: string;
+  error?: string;
+}
+
+export interface Frame {
+  type: string;
+  from: string;
+  to: string;
+  to_name?: string;
+  value?: string;
+  function: string;
+  guessed?: boolean;
+  args?: Value[];
+  outputs?: Value[];
+  error?: string;
+  reason?: string;
+  gas: number;
+  calls?: Frame[];
+}
+
+export interface TxEvent {
+  address: string;
+  address_name?: string;
+  name: string;
+  signature?: string;
+  args?: Value[];
+  topics?: string[];
+  data?: string;
+}
+
+export interface TxResult {
+  label: string;
+  to: string;
+  to_name?: string;
+  from: string;
+  from_name?: string;
+  value?: string;
+  ok: boolean;
+  reverted?: boolean;
+  reason?: string;
+  error?: string;
+  gas?: number;
+  tx?: string;
+  outputs?: Value[];
+  events: TxEvent[];
+  trace?: Frame;
+  tokens: { token: string; symbol?: string; holder: string; name?: string; delta: string; raw_unit?: boolean }[];
+  coins: { address: string; name?: string; before: string; after: string; delta: string }[];
+  storage: { address: string; name?: string; slot: string; before: string; after: string }[];
+  notes?: string[];
+}
+
+export interface SendReply extends State {
+  result: TxResult;
+}
