@@ -1,0 +1,8 @@
+/smithy
+/smithy.exe
+/dist-bin/
+web/node_modules/
+.env
+*.log
+testdata/fixtures/out/
+testdata/fixtures/cache/

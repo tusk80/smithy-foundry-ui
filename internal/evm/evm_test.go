@@ -1,0 +1,89 @@
+package evm
+
+import (
+	"encoding/hex"
+	"math/big"
+	"testing"
+
+	"github.com/ethereum/go-ethereum/common"
+)
+
+func TestPackCall(t *testing.T) {
+	me := common.HexToAddress("0x00000000000000000000000000000000000000aa")
+	data, err := PackCall("setFees(uint256,address,bool)", []string{"25", "me", "true"}, me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// selector of setFees(uint256,address,bool), then three words
+	if len(data) != 4+3*32 {
+		t.Fatalf("got %d bytes", len(data))
+	}
+	if got := hex.EncodeToString(data[4:36]); got != "0000000000000000000000000000000000000000000000000000000000000019" {
+		t.Errorf("first word %s", got)
+	}
+	if common.BytesToAddress(data[36:68]) != me {
+		t.Errorf("me was not the wallet")
+	}
+	if data[99] != 1 {
+		t.Errorf("bool word %x", data[68:100])
+	}
+	for _, bad := range [][]string{{"x", "me", "true"}, {"-1", "me", "true"}, {"1", "0x12", "true"}, {"1", "me", "maybe"}, {"1"}} {
+		if _, err := PackCall("setFees(uint256,address,bool)", bad, me); err == nil {
+			t.Errorf("%v packed, want an error", bad)
+		}
+	}
+	if _, err := PackCall("f(uint8)", []string{"256"}, me); err == nil {
+		t.Errorf("256 fit a uint8")
+	}
+}
+
+func TestUnits(t *testing.T) {
+	cases := []struct {
+		v    *big.Int
+		dec  int
+		want string
+	}{
+		{Ether(1), 18, "1"},
+		{big.NewInt(1500000), 6, "1.5"},
+		{big.NewInt(1), 18, "<0.000001"},
+		{big.NewInt(0), 18, "0"},
+		{nil, 18, "0"},
+	}
+	for _, c := range cases {
+		if got := Units(c.v, c.dec); got != c.want {
+			t.Errorf("Units(%v, %d) = %s, want %s", c.v, c.dec, got, c.want)
+		}
+	}
+}
+
+func TestTaxPct(t *testing.T) {
+	if p := TaxPct(big.NewInt(1000), big.NewInt(900)); p == nil || *p != 10 {
+		t.Errorf("1000 -> 900 = %v", p)
+	}
+	if p := TaxPct(big.NewInt(1000), big.NewInt(1100)); p == nil || *p != 0 {
+		t.Errorf("more than expected should be 0, got %v", p)
+	}
+	if p := TaxPct(nil, big.NewInt(1)); p != nil {
+		t.Errorf("no baseline should be nil")
+	}
+}
+
+func TestRevertReason(t *testing.T) {
+	msg := "Trading not enabled"
+	out := append([]byte{}, errorSel...)
+	packed, _ := strArgs.Pack(msg)
+	out = append(out, packed...)
+	if got := revertReason(frame{Output: out}); got != `"Trading not enabled"` {
+		t.Errorf("Error(string) = %s", got)
+	}
+	panicOut := append(append([]byte{}, panicSel...), common.LeftPadBytes([]byte{0x11}, 32)...)
+	if got := revertReason(frame{Output: panicOut}); got != "panic 0x11" {
+		t.Errorf("Panic(0x11) = %s", got)
+	}
+	if got := revertReason(frame{Output: []byte{0xde, 0xad, 0xbe, 0xef}}); got != "custom error 0xdeadbeef" {
+		t.Errorf("custom = %s", got)
+	}
+	if got := revertReason(frame{Error: "execution reverted"}); got != "" {
+		t.Errorf("bare revert = %q", got)
+	}
+}
