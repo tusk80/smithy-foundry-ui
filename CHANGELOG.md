@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-Anvil controls (release 3):
+## v0.3.0: Anvil controls
 
 - Fork any EVM chain from its RPC with **Other chain**: Smithy reads the chain ID, uses the preset when it has one, and
   otherwise names well-known chains. The contract panel and fork tools work on all of them.
@@ -16,7 +14,7 @@ Anvil controls (release 3):
 - Fork tests check each tool on real BSC tokens and fixtures, that a saved state loads back to the same balances, and
   that a storage edit shows in the contract panel.
 
-More pools (release 1.1):
+## v0.2.0: V3 pools and more chains
 
 - The trade lab finds every pool of a token: V2 pairs and V3 pools in each fee tier, against the wrapped coin, USDT or USDC.
 - It trades in the deepest pool and lists the others, deepest first; switch pools from the token card or with `-pool`.
@@ -28,7 +26,7 @@ More pools (release 1.1):
 - Fork tests trade fixture tokens in PancakeSwap V3 pools and through USDT, check which pool the lab picks, and
   see a taxed sale refused by a V3 pool.
 
-Release 1 follow-ups:
+Also in this release:
 
 - Terminal mode: Ctrl+C at the step prompt now quits at once and stops Anvil, instead of waiting for Enter.
 - Smithy checks `anvil --version` at start, shows it, and warns when Anvil is older than Foundry 1.x.

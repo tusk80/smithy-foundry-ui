@@ -11,8 +11,8 @@ jobs:
   binaries:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Build
@@ -25,7 +25,12 @@ jobs:
               -o "dist-bin/smithy-${GITHUB_REF_NAME}-${os}-${arch}${ext}" ./cmd/smithy
           done
           cd dist-bin && sha256sum * > SHA256SUMS
+      - name: Release notes
+        # The tag's own section of the CHANGELOG ("## v0.3.0: ..." up to the next "## "), or all of it.
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '/^## /{p = (index($0, "## " tag ":") == 1 || $0 == "## " tag)} p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || cp CHANGELOG.md notes.md
       - name: Publish
-        run: gh release create "$GITHUB_REF_NAME" dist-bin/* --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md
+        run: gh release create "$GITHUB_REF_NAME" dist-bin/* --title "$GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
