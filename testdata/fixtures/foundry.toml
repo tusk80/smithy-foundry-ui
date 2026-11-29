@@ -1,0 +1,8 @@
+# Test tokens for Smithy's fork tests. They only ever run on a local Anvil fork.
+[profile.default]
+src = "src"
+out = "out"
+cache_path = "cache"
+solc_version = "0.8.28"
+optimizer = true
+evm_version = "cancun"
