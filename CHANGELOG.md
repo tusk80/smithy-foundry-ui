@@ -1,0 +1,25 @@
+# Changelog
+
+## v0.1.0: Trade lab and contract panel
+
+Trade lab:
+
+- Fork BNB Smart Chain, Ethereum or Base with your own Anvil, from a public RPC or your own.
+- Open any token with a Uniswap V2-style pool against the wrapped coin (PancakeSwap V2, Uniswap V2).
+- Run steps in a small language: buy, sell a share or an amount, transfer, wait, call as the owner or any address, undo, reset.
+- Each step shows what was paid and received, the pool's own quote, the effective tax, gas, every token transfer, and for a revert the contract that refused and its reason.
+
+Contract panel:
+
+- Load any contract on the fork and call its functions from a form.
+- ABI from Sourcify, from Etherscan with your key, or pasted (plain ABI or Foundry artifact).
+- Proxies followed to their implementation: EIP-1967, beacon, EIP-1822, the older OpenZeppelin slot, EIP-1167 clones, Safe.
+- Unverified contracts: selectors read from the bytecode and named from the Sourcify signature database, 4byte.directory or a built-in list; unnamed selectors can be called by typing a signature.
+- Read and simulate with `eth_call`; send on the fork as the test wallet, the lab wallet, the owner or any address.
+- Each sent call shows the return value, the call tree with the failing frame, decoded events, token and coin balance changes, and storage writes.
+- Reverts decoded everywhere: `require` messages, panic codes with their meaning, custom errors with arguments.
+
+Both:
+
+- One undo history across the two panels, backed by Anvil snapshots.
+- Web app on 127.0.0.1 and a terminal mode for scripts.
