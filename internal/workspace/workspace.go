@@ -139,12 +139,13 @@ func (w *Workspace) History() []Entry {
 	return append([]Entry{}, w.entries...)
 }
 
-// OpenToken starts the trade lab on token, on the fork as it is now. The history carries on:
-// earlier steps stay undoable, and each lab result names its own token.
-func (w *Workspace) OpenToken(ctx context.Context, token common.Address) (*lab.Session, error) {
+// OpenToken starts the trade lab on token in one of its pools (the deepest when pool is the zero
+// address), on the fork as it is now. The history carries on: earlier steps stay undoable, and
+// each lab result names its own token.
+func (w *Workspace) OpenToken(ctx context.Context, token, pool common.Address) (*lab.Session, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	s, err := lab.Open(ctx, w.node, w.Fork.Chain, token)
+	s, err := lab.Open(ctx, w.node, w.Fork.Chain, token, pool)
 	if err != nil {
 		return nil, err
 	}
@@ -310,10 +311,6 @@ func (w *Workspace) name(a common.Address) string {
 	switch a {
 	case caller:
 		return "test wallet"
-	case w.Fork.Chain.Router:
-		return w.Fork.Chain.DEX + " router"
-	case w.Fork.Chain.Wrapped:
-		return "W" + w.Fork.Chain.Native
 	case common.Address{}:
 		return "0x0 (burn)"
 	}
@@ -321,6 +318,15 @@ func (w *Workspace) name(a common.Address) string {
 		if n := w.lab.Name(a); n != a.Hex() {
 			return n
 		}
+	}
+	c := w.Fork.Chain
+	for _, d := range c.DEXes {
+		if a == d.Router {
+			return d.Name + " router"
+		}
+	}
+	if coin, ok := c.Coin(a); ok {
+		return coin.Symbol
 	}
 	return ""
 }

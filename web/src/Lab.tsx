@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Entry, Info, Result } from "./types";
+import type { Entry, Info, PoolInfo, Result } from "./types";
 import { Address, amount, short, Spinner, TaxBadge, ZERO } from "./bits";
 import { ResultCard } from "./ResultCard";
 
@@ -13,6 +13,19 @@ interface Props {
   error?: string;
   notes: Result[];
   onRun: (line: string) => void;
+  onPool: (pool: string) => void;
+}
+
+/** A pool's depth, rounded for a list: "14,448", "3.14", "0.0021". */
+function depth(v: string) {
+  const n = Number(v);
+  if (!isFinite(n)) return v;
+  const digits = n >= 100 ? 0 : n >= 1 ? 2 : 4;
+  return n.toLocaleString("en-US", { maximumFractionDigits: digits });
+}
+
+function poolLabel(p: PoolInfo, native: string) {
+  return `${p.dex}${p.fee ? ` ${p.fee}` : ""} · ${p.paired} · ${depth(p.depth)} ${native}`;
 }
 
 /** The last buy's and sell's tax seen on the fork, as a quick read. */
@@ -29,7 +42,8 @@ function sellBlocked(history: Result[]) {
   return last ? last.reverted || (!last.ok && !last.error) : false;
 }
 
-export function Lab({ info, rpc, history: entries, busy, error, notes, onRun }: Props) {
+export function Lab({ info, rpc, history: entries, busy, error, notes, onRun, onPool }: Props) {
+  const pools = info.pools ?? [];
   const history = entries.filter((e) => e.lab).map((e) => e.lab!);
   const [line, setLine] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
@@ -58,20 +72,29 @@ export function Lab({ info, rpc, history: entries, busy, error, notes, onRun }: 
         <Address value={info.token} explorer={info.explorer} />
         <dl>
           <dt>Chain</dt>
-          <dd>
-            {info.chain} · {info.dex}
-          </dd>
+          <dd>{info.chain}</dd>
           <dt>Pool</dt>
           <dd>
-            <Address value={info.pair} explorer={info.explorer} />
+            {info.dex}
+            {info.fee && ` ${info.fee}`}, paired with {info.paired}
+            <br />
+            <Address value={info.pool} explorer={info.explorer} />
           </dd>
+          {info.via && (
+            <>
+              <dt>Route</dt>
+              <dd>
+                {info.native} → {info.via} → {info.symbol || "token"}
+              </dd>
+            </>
+          )}
           {info.pool_token && (
             <>
               <dt>Pool holds</dt>
               <dd>
                 {amount(info.pool_token)} {info.symbol}
                 <br />
-                {amount(info.pool_native)} W{info.native}
+                {amount(info.pool_paired)} {info.paired}
               </dd>
             </>
           )}
@@ -100,6 +123,21 @@ export function Lab({ info, rpc, history: entries, busy, error, notes, onRun }: 
             <Address value={info.wallet} />
           </dd>
         </dl>
+        {pools.length > 1 && (
+          <label className="field pools">
+            <span className="field-label">Trade in another pool</span>
+            <select value={info.pool} disabled={busy} onChange={(e) => onPool(e.target.value)}>
+              {pools.map((p) => (
+                <option key={p.address} value={p.address}>
+                  {poolLabel(p, info.native)}
+                </option>
+              ))}
+            </select>
+            <span className="hint">
+              Deepest first: what each pool holds of the coin it pairs the token with. Steps so far stay undoable.
+            </span>
+          </label>
+        )}
         <div className="seen">
           <span className="field-label">Seen on this fork</span>
           <div className="seen-row">

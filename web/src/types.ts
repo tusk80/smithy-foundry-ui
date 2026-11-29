@@ -1,13 +1,39 @@
 // Shapes of the Go API's JSON (internal/server, internal/lab).
 
+export interface Dex {
+  name: string;
+  kind: "v2" | "v3";
+  router: string;
+  factory: string;
+  quoter?: string;
+  fees?: number[];
+}
+
+export interface Coin {
+  symbol: string;
+  address: string;
+  decimals: number;
+}
+
 export interface Chain {
   key: string;
   id: number;
   name: string;
   native: string;
-  dex: string;
+  wrapped: string;
+  dexes: Dex[];
+  stables: Coin[];
   explorer: string;
   rpc: string;
+}
+
+/** One pool a token trades in. Depth is what it holds of the coin it pairs the token with, in the native coin. */
+export interface PoolInfo {
+  address: string;
+  dex: string;
+  fee?: string;
+  paired: string;
+  depth: string;
 }
 
 export interface Info {
@@ -16,16 +42,20 @@ export interface Info {
   explorer: string;
   chain: string;
   native: string;
-  dex: string;
   token: string;
   name?: string;
   symbol?: string;
   decimals: number;
   total_supply?: string;
   owner?: string;
-  pair: string;
+  dex: string;
+  pool: string;
+  fee?: string;
+  paired: string;
+  via?: string;
   pool_token?: string;
-  pool_native?: string;
+  pool_paired?: string;
+  pools: PoolInfo[] | null;
   block: number;
   wallet: string;
 }

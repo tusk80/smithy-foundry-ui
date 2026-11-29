@@ -53,10 +53,10 @@ export function App() {
       if (out.note) setNotes([{ step: "open", kind: "note", ok: true, note: out.note, held: "", clock: "" }]);
     });
 
-  const openLab = (token: string) =>
+  const openLab = (token: string, pool?: string) =>
     guard(async () => {
       setNotes([]);
-      setState(await api.openLab(token));
+      setState(await api.openLab(token, pool));
     });
 
   const run = (line: string) =>
@@ -162,9 +162,10 @@ export function App() {
                   error={error}
                   notes={notes}
                   onRun={run}
+                  onPool={(pool) => openLab(state.lab!.token, pool)}
                 />
               ) : (
-                <LabStart busy={busy} error={error} native={fork.chain.native} dex={fork.chain.dex} onOpen={openLab} />
+                <LabStart busy={busy} error={error} chain={fork.chain} onOpen={openLab} />
               )}
             </div>
             <div hidden={tab !== "contract"}>
@@ -189,13 +190,13 @@ export function App() {
   );
 }
 
-function LabStart(props: {
-  busy: boolean;
-  error?: string;
-  native: string;
-  dex: string;
-  onOpen: (token: string) => void;
-}) {
+/** "a, b or c" */
+function or(list: string[]) {
+  return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} or ${list[list.length - 1]}`;
+}
+
+function LabStart(props: { busy: boolean; error?: string; chain: Chain; onOpen: (token: string) => void }) {
+  const { chain } = props;
   const [token, setToken] = useState("");
   const valid = /^0x[0-9a-fA-F]{40}$/.test(token.trim());
   const submit = (e: FormEvent) => {
@@ -206,8 +207,9 @@ function LabStart(props: {
     <form className="open card" onSubmit={submit}>
       <h1>Trade a token</h1>
       <p className="lead">
-        Paste a token with a {props.dex} pool against W{props.native}. You get a test wallet that can buy, sell, wait
-        and call the owner's functions, all on this fork.
+        Paste a token that trades on {or(chain.dexes.map((d) => d.name))} against W{chain.native} or{" "}
+        {or(chain.stables.map((s) => s.symbol))}. {APP} trades in its deepest pool, and you get a test wallet that can
+        buy, sell, wait and call the owner's functions, all on this fork.
       </p>
       <input
         className="mono"

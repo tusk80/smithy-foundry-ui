@@ -23,6 +23,11 @@ const abiJSON = `[
  {"name":"swapExactTokensForETHSupportingFeeOnTransferTokens","type":"function","stateMutability":"nonpayable","inputs":[{"type":"uint256"},{"type":"uint256"},{"type":"address[]"},{"type":"address"},{"type":"uint256"}],"outputs":[]},
  {"name":"getPair","type":"function","stateMutability":"view","inputs":[{"type":"address"},{"type":"address"}],"outputs":[{"type":"address"}]},
  {"name":"getReserves","type":"function","stateMutability":"view","inputs":[],"outputs":[{"type":"uint112"},{"type":"uint112"},{"type":"uint32"}]},
+ {"name":"getPool","type":"function","stateMutability":"view","inputs":[{"type":"address"},{"type":"address"},{"type":"uint24"}],"outputs":[{"type":"address"}]},
+ {"name":"quoteExactInput","type":"function","stateMutability":"nonpayable","inputs":[{"type":"bytes"},{"type":"uint256"}],"outputs":[{"type":"uint256"},{"type":"uint160[]"},{"type":"uint32[]"},{"type":"uint256"}]},
+ {"name":"exactInput","type":"function","stateMutability":"payable","inputs":[{"type":"tuple","components":[{"name":"path","type":"bytes"},{"name":"recipient","type":"address"},{"name":"amountIn","type":"uint256"},{"name":"amountOutMinimum","type":"uint256"}]}],"outputs":[{"type":"uint256"}]},
+ {"name":"unwrapWETH9","type":"function","stateMutability":"payable","inputs":[{"type":"uint256"},{"type":"address"}],"outputs":[]},
+ {"name":"multicall","type":"function","stateMutability":"payable","inputs":[{"type":"bytes[]"}],"outputs":[{"type":"bytes[]"}]},
  {"name":"token0","type":"function","stateMutability":"view","inputs":[],"outputs":[{"type":"address"}]},
  {"name":"transfer","type":"function","stateMutability":"nonpayable","inputs":[{"type":"address"},{"type":"uint256"}],"outputs":[{"type":"bool"}]},
  {"name":"approve","type":"function","stateMutability":"nonpayable","inputs":[{"type":"address"},{"type":"uint256"}],"outputs":[{"type":"bool"}]},
@@ -34,7 +39,8 @@ const abiJSON = `[
  {"name":"owner","type":"function","stateMutability":"view","inputs":[],"outputs":[{"type":"address"}]},
  {"name":"getOwner","type":"function","stateMutability":"view","inputs":[],"outputs":[{"type":"address"}]}]`
 
-// ABI holds the few functions Smithy calls on tokens, pairs and routers.
+// ABI holds the few functions Smithy calls on tokens, V2 pairs and routers, and V3 factories,
+// quoters and routers.
 var ABI = func() abi.ABI {
 	a, err := abi.JSON(strings.NewReader(abiJSON))
 	if err != nil {

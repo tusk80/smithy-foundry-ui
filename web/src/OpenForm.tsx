@@ -6,7 +6,11 @@ import { APP } from "./name";
 // Addresses anyone can try: tokens with deep, plain pools.
 const examples: Record<string, { label: string; token: string }[]> = {
   bsc: [{ label: "CAKE", token: "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82" }],
-  eth: [{ label: "PEPE", token: "0x6982508145454Ce325dDbE47a25d4ec3d2311933" }],
+  eth: [
+    { label: "PEPE", token: "0x6982508145454Ce325dDbE47a25d4ec3d2311933" },
+    { label: "UNI", token: "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984" },
+  ],
+  base: [{ label: "cbBTC", token: "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf" }],
 };
 
 interface Props {

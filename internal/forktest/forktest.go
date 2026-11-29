@@ -125,17 +125,22 @@ var routerABI = func() abi.ABI {
 	return a
 }()
 
-// Launch deploys a fixture token and adds 10 BNB and half its supply as liquidity.
+// Launch deploys a fixture token and adds 10 BNB and half its supply as liquidity on the chain's
+// V2 exchange (PancakeSwap V2 on BSC).
 func Launch(t *testing.T, ctx context.Context, node *anvil.Node, c chains.Chain, name string) common.Address {
 	t.Helper()
-	token := Deploy(t, ctx, node, name, common.LeftPadBytes(c.Factory.Bytes(), 32), common.LeftPadBytes(c.Wrapped.Bytes(), 32))
+	v2, ok := c.FirstDEX(chains.V2)
+	if !ok {
+		t.Fatalf("%s has no V2 exchange", c.Name)
+	}
+	token := Deploy(t, ctx, node, name, common.LeftPadBytes(v2.Factory.Bytes(), 32), common.LeftPadBytes(c.Wrapped.Bytes(), 32))
 	half := new(big.Int).Mul(big.NewInt(500_000_000), evm.Ether(1))
-	approve, _ := evm.ABI.Pack("approve", c.Router, half)
+	approve, _ := evm.ABI.Pack("approve", v2.Router, half)
 	if r, err := node.Send(ctx, Deployer, token, nil, approve); err != nil || r.Status != 1 {
 		t.Fatalf("approve: %v", err)
 	}
 	add, _ := routerABI.Pack("addLiquidityETH", token, half, new(big.Int), new(big.Int), Deployer, big.NewInt(time.Now().Add(time.Hour).Unix()))
-	if r, err := node.Send(ctx, Deployer, c.Router, evm.Ether(10), add); err != nil || r.Status != 1 {
+	if r, err := node.Send(ctx, Deployer, v2.Router, evm.Ether(10), add); err != nil || r.Status != 1 {
 		t.Fatalf("add liquidity: %v", err)
 	}
 	return token

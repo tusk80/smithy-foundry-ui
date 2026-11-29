@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,23 +23,36 @@ import (
 
 // Info describes the session's token, market and fork.
 type Info struct {
-	ChainID     int64  `json:"chain_id"`
-	ChainKey    string `json:"chain_key"`
-	Explorer    string `json:"explorer"`
-	Chain       string `json:"chain"`
-	Native      string `json:"native"`
-	DEX         string `json:"dex"`
-	Token       string `json:"token"`
-	Name        string `json:"name,omitempty"`
-	Symbol      string `json:"symbol,omitempty"`
-	Decimals    int    `json:"decimals"`
-	TotalSupply string `json:"total_supply,omitempty"`
-	Owner       string `json:"owner,omitempty"` // "" when the token has no owner() or getOwner()
-	Pair        string `json:"pair"`
-	PoolToken   string `json:"pool_token,omitempty"`  // what the pair holds of the token at the fork's block
-	PoolNative  string `json:"pool_native,omitempty"` // and of the wrapped coin
-	Block       uint64 `json:"block"`
-	Wallet      string `json:"wallet"` // the throwaway wallet that trades
+	ChainID     int64      `json:"chain_id"`
+	ChainKey    string     `json:"chain_key"`
+	Explorer    string     `json:"explorer"`
+	Chain       string     `json:"chain"`
+	Native      string     `json:"native"`
+	Token       string     `json:"token"`
+	Name        string     `json:"name,omitempty"`
+	Symbol      string     `json:"symbol,omitempty"`
+	Decimals    int        `json:"decimals"`
+	TotalSupply string     `json:"total_supply,omitempty"`
+	Owner       string     `json:"owner,omitempty"` // "" when the token has no owner() or getOwner()
+	DEX         string     `json:"dex"`             // the exchange of the pool the lab trades in
+	Pool        string     `json:"pool"`
+	Fee         string     `json:"fee,omitempty"`         // a V3 pool's fee tier, "0.25%"
+	Paired      string     `json:"paired"`                // what the pool pairs the token with: WBNB, USDT
+	Via         string     `json:"via,omitempty"`         // the stablecoin trades pass through, when it is not the wrapped coin
+	PoolToken   string     `json:"pool_token,omitempty"`  // what the pool holds of the token
+	PoolPaired  string     `json:"pool_paired,omitempty"` // and of the coin it pairs it with
+	Pools       []PoolInfo `json:"pools"`                 // every pool found for the token, deepest first
+	Block       uint64     `json:"block"`
+	Wallet      string     `json:"wallet"` // the throwaway wallet that trades
+}
+
+// PoolInfo is one pool the token trades in, for choosing another.
+type PoolInfo struct {
+	Address string `json:"address"`
+	DEX     string `json:"dex"`
+	Fee     string `json:"fee,omitempty"`
+	Paired  string `json:"paired"`
+	Depth   string `json:"depth"` // what the pool holds of Paired, valued in the native coin
 }
 
 // Result is what one step did. Amounts are decimal strings in whole units.
@@ -79,14 +93,16 @@ func (e *NotTradableError) Error() string { return e.Reason }
 type Session struct {
 	Info Info
 
-	node   *anvil.Node
-	market dex.Market
-	wallet common.Address
-	owner  common.Address
+	node    *anvil.Node
+	market  dex.Market
+	markets []dex.Market // every market found, deepest first
+	wallet  common.Address
+	owner   common.Address
 }
 
-// Open readies a session for token on node: it finds the token's pair and funds a fresh wallet.
-func Open(ctx context.Context, node *anvil.Node, c chains.Chain, token common.Address) (*Session, error) {
+// Open readies a session for token on node: it finds the token's pools, trades in the given one
+// (the deepest when pool is the zero address), and funds a fresh wallet.
+func Open(ctx context.Context, node *anvil.Node, c chains.Chain, token, pool common.Address) (*Session, error) {
 	code, err := node.Client.CodeAt(ctx, token, nil)
 	if err != nil {
 		return nil, err
@@ -94,25 +110,40 @@ func Open(ctx context.Context, node *anvil.Node, c chains.Chain, token common.Ad
 	if len(code) == 0 {
 		return nil, &NotTradableError{Reason: fmt.Sprintf("no contract at %s on %s", token.Hex(), c.Name)}
 	}
-	m, err := dex.FindMarket(ctx, node, c, token)
-	if errors.Is(err, dex.ErrNoPair) {
+	markets, err := dex.Find(ctx, node, c, token)
+	if errors.Is(err, dex.ErrNoPool) {
 		return nil, &NotTradableError{Reason: err.Error()}
 	}
 	if err != nil {
 		return nil, err
 	}
+	m := markets[0]
+	if pool != (common.Address{}) {
+		i := slices.IndexFunc(markets, func(m dex.Market) bool { return m.Pool.Address == pool })
+		if i < 0 {
+			return nil, &NotTradableError{Reason: fmt.Sprintf("%s is not one of the token's pools with liquidity", pool.Hex())}
+		}
+		m = markets[i]
+	}
 	key, err := crypto.GenerateKey()
 	if err != nil {
 		return nil, err
 	}
-	p := &Session{node: node, market: m, wallet: crypto.PubkeyToAddress(key.PublicKey)}
+	p := &Session{node: node, market: m, markets: markets, wallet: crypto.PubkeyToAddress(key.PublicKey)}
 	if err := node.SetBalance(ctx, p.wallet, evm.Ether(100)); err != nil {
 		return nil, fmt.Errorf("fund the wallet: %w", err)
 	}
-	p.Info = Info{ChainID: c.ID, ChainKey: c.Key, Chain: c.Name, Explorer: c.Explorer, Native: c.Native, DEX: c.DEX, Token: token.Hex(), Decimals: 18, Pair: m.Pair.Hex(), Wallet: p.wallet.Hex()}
+	p.Info = Info{
+		ChainID: c.ID, ChainKey: c.Key, Chain: c.Name, Explorer: c.Explorer, Native: c.Native, Token: token.Hex(), Decimals: 18,
+		DEX: m.Pool.DEX.Name, Pool: m.Pool.Address.Hex(), Fee: m.Pool.FeeText(), Paired: m.Pool.Pair.Symbol, Via: m.Via(),
+		Wallet: p.wallet.Hex(),
+	}
+	for _, o := range markets {
+		p.Info.Pools = append(p.Info.Pools, PoolInfo{Address: o.Pool.Address.Hex(), DEX: o.Pool.DEX.Name, Fee: o.Pool.FeeText(), Paired: o.Pool.Pair.Symbol, Depth: evm.Units(o.Depth, 18)})
+	}
 	p.readToken(ctx)
-	if t, w, err := m.Reserves(ctx, node); err == nil {
-		p.Info.PoolToken, p.Info.PoolNative = p.tokens(t), evm.Units(w, 18)
+	if t, paired, err := m.Holdings(ctx, node); err == nil {
+		p.Info.PoolToken, p.Info.PoolPaired = p.tokens(t), evm.Units(paired, m.Pool.Pair.Decimals)
 	}
 	if b, err := node.Client.BlockNumber(ctx); err == nil {
 		p.Info.Block = b
@@ -230,10 +261,7 @@ func (p *Session) sell(ctx context.Context, st steps.Step, r *Result) {
 	}
 	receipt, err := p.market.Sell(ctx, p.node, p.wallet, amount)
 	if !p.sent(ctx, r, receipt, err) {
-		if strings.Contains(r.Why, "INSUFFICIENT_INPUT_AMOUNT") {
-			// The router measures what the pair received; nothing arrived, though the wallet sent it.
-			r.Note = "the pool received none of the tokens sold: the token kept or redirected them (a 100% sell tax or a blocked transfer)"
-		}
+		r.Note = p.sellNote(r.Why)
 		return
 	}
 	after, err := p.node.Client.BalanceAt(ctx, p.wallet, nil)
@@ -251,6 +279,25 @@ func (p *Session) sell(ctx context.Context, st steps.Step, r *Result) {
 	if !r.OK {
 		r.Note = "the sale went through but paid nothing"
 	}
+}
+
+// sellNote explains the reverts a trap token causes in the exchange rather than in itself.
+func (p *Session) sellNote(why string) string {
+	switch {
+	case strings.Contains(why, "INSUFFICIENT_INPUT_AMOUNT"):
+		// The V2 router measures what the pair received; nothing arrived, though the wallet sent it.
+		return "the pool received none of the tokens sold: the token kept or redirected them (a 100% sell tax or a blocked transfer)"
+	case strings.Contains(why, `"IIA"`):
+		// A V3 pool checks that its balance grew by the full amount it was promised.
+		note := "the pool received fewer tokens than were sold and refused the swap: the token takes a cut of transfers into the pool, which V3 pools never accept"
+		for _, m := range p.markets {
+			if m.Pool.DEX.Kind == chains.V2 {
+				return note + ". It also has a " + m.Pool.DEX.Name + " pool, which takes taxed sales: pick it to measure the tax"
+			}
+		}
+		return note
+	}
+	return ""
 }
 
 // transfer sends tokens to a fresh wallet and measures what arrived: a wallet-to-wallet tax.
@@ -380,23 +427,20 @@ func (p *Session) held(ctx context.Context) (*big.Int, error) {
 	return evm.CallBig(ctx, p.node, p.market.Token, "balanceOf", p.wallet)
 }
 
-// Name labels an address for people: the wallet, the token, the pair, the router, the owner.
+// Name labels an address for people: the wallet, the token, the pool, the router, the owner.
 func (p *Session) Name(a common.Address) string {
 	switch a {
 	case p.wallet:
 		return "your wallet"
 	case p.market.Token:
 		return "the token"
-	case p.market.Pair:
-		return "the pair"
-	case p.market.Chain.Router:
-		return "the router"
-	case p.market.Chain.Wrapped:
-		return "W" + p.Info.Native
 	case common.Address{}:
 		return "0x0 (burn)"
 	case common.HexToAddress("0x000000000000000000000000000000000000dEaD"):
 		return "0x…dEaD (burn)"
+	}
+	if n := p.market.Name(a); n != "" {
+		return n
 	}
 	if p.Info.Owner != "" && a == p.owner {
 		return "the owner " + a.Hex()

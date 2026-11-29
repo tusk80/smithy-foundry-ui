@@ -44,9 +44,10 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8420", "where the web app listens (keep it on 127.0.0.1)")
 	anvilBin := flag.String("anvil-bin", "anvil", "path to the anvil binary")
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
-	chain := flag.String("chain", "bsc", "terminal mode: bsc, eth or base")
+	chain := flag.String("chain", "bsc", "terminal mode: "+chains.Keys())
 	rpc := flag.String("rpc", os.Getenv("SMITHY_RPC"), "terminal mode: RPC URL to fork (default: a public RPC for the chain)")
 	block := flag.Uint64("block", 0, "terminal mode: fork at this block (needs an archive RPC); 0 = latest")
+	pool := flag.String("pool", "", "terminal mode: trade in this pool of the token (default: its deepest)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: smithy [flags]                       web app on -addr")
@@ -78,7 +79,7 @@ func main() {
 	if flag.NArg() == 0 {
 		err = serve(ctx, *addr, *anvilBin, anvilVersion, !*noOpen)
 	} else {
-		err = terminal(ctx, *anvilBin, *chain, *rpc, *block, flag.Args())
+		err = terminal(ctx, *anvilBin, *chain, *rpc, *block, *pool, flag.Args())
 	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, err)
@@ -132,13 +133,16 @@ func openBrowser(url string) {
 	cmd.Start() // no browser is fine: the URL is printed
 }
 
-func terminal(ctx context.Context, anvilBin, chainKey, rpc string, block uint64, args []string) error {
+func terminal(ctx context.Context, anvilBin, chainKey, rpc string, block uint64, pool string, args []string) error {
 	c, err := chains.ByKey(chainKey)
 	if err != nil {
 		return err
 	}
 	if !common.IsHexAddress(args[0]) {
 		return fmt.Errorf("%q is not a token address", args[0])
+	}
+	if pool != "" && !common.IsHexAddress(pool) {
+		return fmt.Errorf("-pool %q is not an address", pool)
 	}
 	if rpc == "" {
 		rpc = c.RPCs[0]
@@ -151,7 +155,7 @@ func terminal(ctx context.Context, anvilBin, chainKey, rpc string, block uint64,
 	}
 	defer ws.Close()
 	opening, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	sess, err := ws.OpenToken(opening, common.HexToAddress(args[0]))
+	sess, err := ws.OpenToken(opening, common.HexToAddress(args[0]), common.HexToAddress(pool))
 	cancel()
 	if err != nil {
 		return errors.New(clean(err.Error()))

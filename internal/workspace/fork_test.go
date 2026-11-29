@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,7 +71,7 @@ func near(t *testing.T, r lab.Result, want float64) {
 func token(t *testing.T, ctx context.Context, ws *workspace.Workspace, name string) common.Address {
 	t.Helper()
 	addr := forktest.Launch(t, ctx, ws.Node(), ws.Fork.Chain, name)
-	if _, err := ws.OpenToken(ctx, addr); err != nil {
+	if _, err := ws.OpenToken(ctx, addr, common.Address{}); err != nil {
 		t.Fatal(err)
 	}
 	return addr
@@ -153,6 +154,47 @@ func TestLab(t *testing.T) {
 			t.Errorf("the clock moved %ds, want about a day", d)
 		}
 	})
+}
+
+// The lab on CAKE's real PancakeSwap V3 pools: the one paired with WBNB, and one paired with USDT
+// that trades through the WBNB/USDT pool.
+func TestV3Pools(t *testing.T) {
+	ws, ctx := open(t)
+	cake := common.HexToAddress("0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82")
+	s, err := ws.OpenToken(ctx, cake, common.Address{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pools := s.Info.Pools
+	for _, paired := range []string{"WBNB", "USDT"} {
+		i := slices.IndexFunc(pools, func(p lab.PoolInfo) bool { return p.DEX == "PancakeSwap V3" && p.Paired == paired })
+		if i < 0 {
+			t.Errorf("CAKE has no PancakeSwap V3 pool paired with %s: %+v", paired, pools)
+			continue
+		}
+		t.Run(paired, func(t *testing.T) {
+			s, err := ws.OpenToken(ctx, cake, common.HexToAddress(pools[i].Address))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.Info.Fee == "" || (paired == "USDT") != (s.Info.Via == "USDT") {
+				t.Errorf("fee %q via %q", s.Info.Fee, s.Info.Via)
+			}
+			out := run(t, ctx, ws, "buy 0.1, sell 50%, sell all")
+			for _, r := range out {
+				if !r.OK {
+					t.Errorf("%s did not go through: %s %s", r.Step, r.Why, r.Error)
+				}
+				near(t, r, 0)
+			}
+			if out[2].Held != "0" {
+				t.Errorf("after sell all the wallet holds %s", out[2].Held)
+			}
+			if !slices.ContainsFunc(out[0].Moves, func(m evm.Move) bool { return m.From == "the pool" && m.To == "your wallet" }) {
+				t.Errorf("the buy should show the pool paying the wallet: %+v", out[0].Moves)
+			}
+		})
+	}
 }
 
 func args(vals ...any) []json.RawMessage {
@@ -360,7 +402,7 @@ func stateNow(t *testing.T, ctx context.Context, ws *workspace.Workspace) chainS
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := evm.Call(ctx, node, common.HexToAddress(s.Info.Pair), "getReserves")
+	res, err := evm.Call(ctx, node, common.HexToAddress(s.Info.Pool), "getReserves")
 	if err != nil || len(res) != 3 {
 		t.Fatalf("getReserves: %v", err)
 	}

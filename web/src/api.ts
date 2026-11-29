@@ -37,7 +37,7 @@ export const api = {
   openFork: (req: { chain: string; address?: string; rpc?: string; block?: number }) =>
     call<ForkReply>("POST", "/api/fork", req),
   closeFork: () => call<void>("DELETE", "/api/fork"),
-  openLab: (token: string) => call<State>("POST", "/api/lab", { token }),
+  openLab: (token: string, pool?: string) => call<State>("POST", "/api/lab", { token, pool }),
   steps: (line: string) => call<StepsReply>("POST", "/api/steps", { line }),
   undo: () => call<NoteReply>("POST", "/api/undo", {}),
   reset: () => call<NoteReply>("POST", "/api/reset", {}),

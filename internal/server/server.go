@@ -167,7 +167,7 @@ func (s *Server) openFork(w http.ResponseWriter, r *http.Request) {
 		out := forkReply{}
 		if addr != "" {
 			out.Opened = "lab"
-			if _, err := ws.OpenToken(ctx, common.HexToAddress(addr)); err != nil {
+			if _, err := ws.OpenToken(ctx, common.HexToAddress(addr), common.Address{}); err != nil {
 				out.Opened, out.Note = "contract", err.Error()
 			}
 		}
@@ -196,6 +196,7 @@ func (s *Server) withFork(w http.ResponseWriter, fn func(ws *workspace.Workspace
 func (s *Server) openLab(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Token string `json:"token"`
+		Pool  string `json:"pool"` // optional: one of the token's pools; the deepest by default
 	}
 	if !decode(w, r, &req) {
 		return
@@ -204,10 +205,18 @@ func (s *Server) openLab(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "the token must be a 0x address")
 		return
 	}
+	var pool common.Address
+	if p := strings.TrimSpace(req.Pool); p != "" {
+		if !common.IsHexAddress(p) {
+			fail(w, http.StatusBadRequest, "the pool must be a 0x address")
+			return
+		}
+		pool = common.HexToAddress(p)
+	}
 	s.withFork(w, func(ws *workspace.Workspace, rpc string) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 		defer cancel()
-		if _, err := ws.OpenToken(ctx, common.HexToAddress(strings.TrimSpace(req.Token))); err != nil {
+		if _, err := ws.OpenToken(ctx, common.HexToAddress(strings.TrimSpace(req.Token)), pool); err != nil {
 			code := http.StatusBadGateway
 			var nt *lab.NotTradableError
 			if errors.As(err, &nt) {
