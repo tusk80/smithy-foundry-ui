@@ -23,7 +23,8 @@ transaction runs on the local fork, so you can see what a contract does before a
 
 ## Quick start
 
-You need [Foundry](https://getfoundry.sh) (for `anvil`) and Go 1.25 or newer.
+You need [Foundry](https://getfoundry.sh) 1.x (for `anvil`; Smithy checks `anvil --version` at start and
+warns on an older one) and Go 1.25 or newer.
 
 ```sh
 go install github.com/tusk80/smithy-foundry-ui/cmd/smithy@latest
