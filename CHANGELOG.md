@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+Anvil controls (release 3):
+
+- Fork any EVM chain from its RPC with **Other chain**: Smithy reads the chain ID, uses the preset when it has one, and
+  otherwise names well-known chains. The contract panel and fork tools work on all of them.
+- A Fork tab with tools that change the fork directly, each undoable:
+  - set any address's coin or ERC-20 balance; for tokens Smithy finds and shows the storage slot `balanceOf` reads;
+  - read and write storage slots, with a helper for mapping entries;
+  - replace a contract's code with another's or with pasted bytecode;
+  - mine blocks and jump the clock to a later date;
+  - save the fork's state to a file in Anvil's format, and load one back;
+  - list every transaction mined on the fork, with addresses and functions named.
+- Fork tests check each tool on real BSC tokens and fixtures, that a saved state loads back to the same balances, and
+  that a storage edit shows in the contract panel.
+
 More pools (release 1.1):
 
 - The trade lab finds every pool of a token: V2 pairs and V3 pools in each fee tier, against the wrapped coin, USDT or USDC.

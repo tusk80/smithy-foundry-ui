@@ -19,9 +19,14 @@ for example, whether a token lets you buy but never sell before anyone puts mone
 - **Call any contract** (the contract panel). Smithy finds the contract's functions, even when the code
   is not verified, and gives you a form for each one. Call it as your test wallet, the owner, or any
   address, and see what changed.
-- **Undo anything.** Every step is saved, so you can go back one step or to the very start.
+- **Change the fork itself** (the Fork tab). Give any address any amount of a coin or token, read and
+  write storage slots, replace a contract's code, mine blocks, move the clock, save the whole fork to
+  a file and load it back, and see every transaction mined on it.
+- **Undo anything.** Every step, call and change is saved, so you can go back one at a time or to the
+  very start.
 
-It works on BNB Smart Chain, Ethereum, Base, Arbitrum and Polygon.
+The trade lab works on BNB Smart Chain, Ethereum, Base, Arbitrum and Polygon. The contract panel and
+the Fork tab work on any EVM chain you have an RPC for.
 
 ## Quick start
 
@@ -42,7 +47,8 @@ you don't want to install Go, download a ready-made binary for Windows, macOS or
 
 Smithy uses a free public RPC by default. Public RPCs can be slow, so for speed, or to copy the chain
 at an older block, paste your own RPC URL under **RPC and block**. It stays on your machine and is
-never shown in full.
+never shown in full. To fork another chain, pick **Other chain** and paste its RPC: Smithy reads the
+chain ID and names the chain if it knows it.
 
 ## Words used here
 
@@ -177,6 +183,20 @@ lab's wallet, with what it bought), the contract's **owner**, or **any address**
 decoded: `require` messages, panic codes with their meaning (for example "division or modulo by
 zero"), and custom errors with their arguments.
 
+## The Fork tab
+
+Tools that change the fork directly, the way Anvil's cheat codes do. Each change joins the undo
+history next to your trade steps and contract calls, and the trade lab's timeline lists it.
+
+| Tool | What it does |
+| --- | --- |
+| **Balances** | Gives an address an exact amount of the chain's coin or of any ERC-20. For a token, Smithy finds the storage slot its `balanceOf` reads (from `eth_createAccessList`, then the usual mapping layouts), writes it, and checks `balanceOf` agrees. The total supply is left alone. Tokens that compute balances (reflection or rebasing tokens) can't be set this way. |
+| **Storage** | Reads or writes any slot of any contract. Give a mapping key and Smithy works out the slot of `mapping[key]` for you. The contract panel and every later call see the new value. |
+| **Code** | Replaces the code at an address with another contract's code or pasted bytecode, keeping its storage and balance. |
+| **Blocks and the clock** | Mines empty blocks a chosen number of seconds apart, or jumps the clock to a later date. |
+| **State file** | Saves every account the fork has touched or changed (code, storage, balances) to a JSON file, and loads one back over the fork, this one or a new one. It is Anvil's own format, so `anvil --load-state` reads it too. |
+| **Blocks on this fork** | Every transaction mined since the fork started, newest first, with addresses and functions named. |
+
 ## Terminal mode
 
 Give Smithy a token address and it runs in the terminal instead of the browser. With steps after the
@@ -232,8 +252,11 @@ smithy -chain base -rpc https://your-node 0xToken
   calls down to the first contract that refused and decodes its reason.
 - **Contract calls** use the `callTracer` for the call tree, the `prestateTracer` for storage and coin
   balance changes, and `Transfer` events for token balance changes.
-- **One history for both panels.** When Anvil goes back to a snapshot it drops every later one, so the
-  trade lab and the contract panel share one undo list.
+- **One history for everything.** When Anvil goes back to a snapshot it drops every later one, so the
+  trade lab, the contract panel and the Fork tab share one undo list.
+- **Fork tools** use Anvil's own methods: `anvil_setBalance`, `anvil_setStorageAt`, `anvil_setCode`,
+  `anvil_mine`, `evm_setNextBlockTimestamp`, `anvil_dumpState` and `anvil_loadState`. A tool that fails
+  halfway is rolled back to the snapshot taken before it.
 
 ### Safety
 
@@ -251,7 +274,10 @@ smithy -chain base -rpc https://your-node 0xToken
   Curve, and launchpad bonding curves are not covered yet, and a route passes through one stablecoin at
   most.
 - A V3 pool's depth counts all the money in it, including price ranges far from the current price.
-- One fork at a time, on BNB Smart Chain, Ethereum, Base, Arbitrum or Polygon.
+- One fork at a time. The trade lab needs one of the five chains above; on any other chain it has no
+  exchanges to trade on.
+- A state file only holds accounts the fork has touched. Load it into a fork of the same chain: Smithy
+  can't tell which chain a file came from.
 - A guessed function (from unverified bytecode) has no known return types, except the common token and
   ownership functions, so its answer shows as raw hex.
 - Public RPCs can be slow or rate limited. If opening a fork fails, paste your own RPC.
@@ -263,7 +289,7 @@ smithy -chain base -rpc https://your-node 0xToken
 gofmt -l . && go vet ./... && go test ./...
 
 # fork tests: deploy the test tokens on a BSC fork with V2 and V3 pools, trade them and call them,
-# and trade CAKE's PancakeSwap V3 pools (needs anvil and forge)
+# trade CAKE's PancakeSwap V3 pools, and use every fork tool (needs anvil and forge)
 SMITHY_FORK_RPC=https://bsc-rpc.publicnode.com go test ./internal/workspace/ -v
 
 # live checks, read only: every preset address against its real chain, and a buy and sale of a real
@@ -292,7 +318,7 @@ everything back.
 | `internal/steps` | Reads the step language (`buy 0.1, sell 40%`) |
 | `internal/lab` | The trade lab: runs steps on a token and measures tax |
 | `internal/contract` | The contract panel: ABIs, proxies, selectors, calls, traces, state changes |
-| `internal/workspace` | One fork: the lab, the loaded contracts and the shared undo history |
+| `internal/workspace` | One fork: the lab, the loaded contracts, the fork tools and the shared undo history |
 | `internal/forktest` | Test helpers: fork BSC, build and deploy the test tokens |
 | `internal/evm` | ABI calls, calldata, failure reasons, token transfers |
 | `internal/server` | The local JSON API and the built-in web app |
@@ -308,8 +334,8 @@ starts.
   anyone, decoded traces, events and storage changes.
 - **Release 1.1, more pools** (done): Uniswap and PancakeSwap V3, the deepest pool, routes through
   stablecoins, Arbitrum and Polygon.
-- **Release 3, Anvil controls**: fork any chain at any block, set balances, edit storage and code, save
-  and load state.
+- **Release 3, Anvil controls** (done): fork any chain at any block, set balances, edit storage and
+  code, mine and move the clock, save and load state, list the fork's transactions.
 - **Release 4, Forge dashboard**: build, tests, gas reports, fuzz failures and coverage for a Foundry
   project.
 - **Release 5, Chisel console**: a Solidity scratchpad next to the fork.
