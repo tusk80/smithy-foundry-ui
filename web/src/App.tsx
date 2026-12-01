@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Tabs } from "@base-ui/react/tabs";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { Chain, Result, State } from "./types";
-import { Logo, Spinner } from "./bits";
+import { Glyph, Logo } from "./bits";
 import { APP } from "./name";
 import { OpenForm } from "./OpenForm";
-import { Lab } from "./Lab";
+import { Lab, LabStart } from "./Lab";
 import { ContractPanel } from "./ContractPanel";
 import { ForkTools } from "./ForkTools";
 
@@ -18,7 +20,7 @@ export function App() {
   const [error, setError] = useState<string>();
   const [notes, setNotes] = useState<Result[]>([]);
   const [contractAddr, setContractAddr] = useState<string>();
-  // Bumped on close so the contract panel starts empty on the next fork.
+  // Bumped on close so the panels start empty on the next fork.
   const [forkId, setForkId] = useState(0);
   // Bumped on every change to the fork, so the fork tools' block list re-reads.
   const [version, setVersion] = useState(0);
@@ -70,7 +72,7 @@ export function App() {
     guard(async () => {
       const out = await api.steps(line);
       update(out);
-      // Undo, reset and status leave no card in the history; show what they said instead.
+      // Undo, reset and status leave no row in the history; show what they said instead.
       setNotes(out.results.filter((r) => r.kind === "undo" || r.kind === "reset" || r.kind === "status"));
       if (out.error) setError(out.error);
     });
@@ -96,98 +98,109 @@ export function App() {
   };
 
   const fork = state?.fork;
+  const nothingToUndo = busy || !state || state.history.length === 0;
   return (
-    <>
+    <Tabs.Root className="app" value={tab} onValueChange={(v) => setTab(v as Tab)}>
       <header className="top">
-        <div className="brand">
-          <Logo />
-          <span className="name">{APP}</span>
-          <span className="tag">Foundry lab</span>
-        </div>
-        {fork && (
-          <div className="fork">
-            <span className="fork-status">
-              <span className="dot" aria-hidden="true" />
-              <span>
-                {fork.chain.name} fork · block {fork.block.toLocaleString()}
-              </span>
-            </span>
-            <span className="fork-actions">
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => rewind("undo")}
-                disabled={busy || state.history.length === 0}
-                title="Take back the last step, call or fork tool"
-              >
-                Undo
-              </button>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => rewind("reset")}
-                disabled={busy || state.history.length === 0}
-                title="Go back to the fork's first block"
-              >
-                Reset
-              </button>
-              <button type="button" className="ghost" onClick={close} disabled={busy} title="Stop the fork's Anvil">
-                Close<span className="wide-only"> fork</span>
-              </button>
-            </span>
+        <div className="top__bar">
+          <div className="brand">
+            <Logo />
+            <span className="brand__name">{APP}</span>
           </div>
-        )}
+          {fork && (
+            <>
+              <Tabs.List className="tabs" aria-label="Panels">
+                <Tabs.Tab className="tab" value="lab">
+                  Trade lab
+                </Tabs.Tab>
+                <Tabs.Tab className="tab" value="contract">
+                  Contract
+                </Tabs.Tab>
+                <Tabs.Tab className="tab" value="tools">
+                  Fork
+                </Tabs.Tab>
+              </Tabs.List>
+              <p className="fork" title={`Forked from ${fork.rpc}`}>
+                <span className="fork__dot" aria-hidden="true" />
+                <span>
+                  {fork.chain.name} fork <span className="fork__at">at block</span>{" "}
+                  <span className="mono fork__block">{fork.block.toLocaleString("en-US")}</span>
+                </span>
+              </p>
+              <div className="acts">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => rewind("undo")}
+                  disabled={nothingToUndo}
+                  title="Take back the last step, call or fork tool"
+                  aria-label="Undo the last change"
+                >
+                  <Glyph name="undo" />
+                  <span className="btn__label">Undo</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => rewind("reset")}
+                  disabled={nothingToUndo}
+                  title="Go back to the fork's first block"
+                  aria-label="Reset the fork"
+                >
+                  <Glyph name="reset" />
+                  <span className="btn__label">Reset</span>
+                </button>
+                <AlertDialog.Root>
+                  <AlertDialog.Trigger className="btn" disabled={busy} aria-label="Close the fork">
+                    <Glyph name="close" />
+                    <span className="btn__label">Close fork</span>
+                  </AlertDialog.Trigger>
+                  <AlertDialog.Portal>
+                    <AlertDialog.Backdrop className="backdrop" />
+                    <AlertDialog.Popup className="dialog">
+                      <AlertDialog.Title className="dialog__title">Close this fork?</AlertDialog.Title>
+                      <AlertDialog.Description className="dialog__desc">
+                        Its Anvil node stops and everything done on it is dropped. Save a state file on the Fork tab
+                        first to keep it. The real chain is never touched.
+                      </AlertDialog.Description>
+                      <div className="dialog__acts">
+                        <AlertDialog.Close className="btn">Keep it open</AlertDialog.Close>
+                        <AlertDialog.Close className="run" onClick={close}>
+                          Close fork
+                        </AlertDialog.Close>
+                      </div>
+                    </AlertDialog.Popup>
+                  </AlertDialog.Portal>
+                </AlertDialog.Root>
+              </div>
+            </>
+          )}
+        </div>
       </header>
-      <main>
-        {state && fork ? (
-          <>
-            <nav className="tabs" role="tablist" aria-label="Panels">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "lab"}
-                className={tab === "lab" ? "on" : ""}
-                onClick={() => setTab("lab")}
-              >
-                Trade lab
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "contract"}
-                className={tab === "contract" ? "on" : ""}
-                onClick={() => setTab("contract")}
-              >
-                Contract
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "tools"}
-                className={tab === "tools" ? "on" : ""}
-                onClick={() => setTab("tools")}
-              >
-                Fork
-              </button>
-            </nav>
-            <div hidden={tab !== "lab"}>
-              {state.lab ? (
-                <Lab
-                  info={state.lab}
-                  rpc={fork.rpc}
-                  history={state.history}
-                  busy={busy}
-                  error={error}
-                  notes={notes}
-                  onRun={run}
-                  onPool={(pool) => openLab(state.lab!.token, pool)}
-                />
-              ) : (
+
+      {state && fork ? (
+        <>
+          <Tabs.Panel value="lab" keepMounted className="panel">
+            {state.lab ? (
+              <Lab
+                key={`${forkId}:${state.lab.token}`}
+                info={state.lab}
+                history={state.history}
+                busy={busy}
+                error={error}
+                notes={notes}
+                onRun={run}
+                onPool={(pool) => openLab(state.lab!.token, pool)}
+              />
+            ) : (
+              <div className="main">
                 <LabStart busy={busy} error={error} chain={fork.chain} onOpen={openLab} />
-              )}
-            </div>
-            <div hidden={tab !== "contract"}>
-              {error && <div className="alert spaced">{error}</div>}
+              </div>
+            )}
+          </Tabs.Panel>
+          <Tabs.Panel value="contract" keepMounted className="panel">
+            <div className="main">
+              {error && <p className="alert spaced">{error}</p>}
               <ContractPanel
                 key={forkId}
                 fork={fork}
@@ -196,7 +209,10 @@ export function App() {
                 onState={update}
               />
             </div>
-            <div hidden={tab !== "tools"}>
+          </Tabs.Panel>
+          <Tabs.Panel value="tools" keepMounted className="panel">
+            <div className="main">
+              {error && <p className="alert spaced">{error}</p>}
               <ForkTools
                 key={forkId}
                 fork={fork}
@@ -206,64 +222,16 @@ export function App() {
                 onState={update}
               />
             </div>
-          </>
-        ) : (
+          </Tabs.Panel>
+        </>
+      ) : (
+        <div className="main">
           <OpenForm chains={chains} busy={busy} error={error} onOpen={open} />
-        )}
-      </main>
+        </div>
+      )}
       <footer className="foot">
         Every write goes to a local Anvil fork with throwaway wallets. Nothing is sent to a real chain.
       </footer>
-    </>
-  );
-}
-
-/** "a, b or c" */
-function or(list: string[]) {
-  return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} or ${list[list.length - 1]}`;
-}
-
-function LabStart(props: { busy: boolean; error?: string; chain: Chain; onOpen: (token: string) => void }) {
-  const { chain } = props;
-  const [token, setToken] = useState("");
-  const dexes = chain.dexes ?? [];
-  if (dexes.length === 0) {
-    return (
-      <div className="start card">
-        <h1>Trade a token</h1>
-        <p className="lead">
-          {APP} knows no exchanges on {chain.name}, so the trade lab can't trade here. The Contract and Fork tabs work
-          on any chain.
-        </p>
-      </div>
-    );
-  }
-  const valid = /^0x[0-9a-fA-F]{40}$/.test(token.trim());
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (valid && !props.busy) props.onOpen(token.trim());
-  };
-  return (
-    <form className="start card" onSubmit={submit}>
-      <h1>Trade a token</h1>
-      <p className="lead">
-        Paste a token that trades on {or(dexes.map((d) => d.name))} against{" "}
-        {or([`W${chain.native}`, ...(chain.stables ?? []).map((s) => s.symbol)])}. {APP} trades in its deepest pool, and
-        you get a test wallet that can buy, sell, wait and call the owner's functions, all on this fork.
-      </p>
-      <input
-        className="mono"
-        value={token}
-        onChange={(e) => setToken(e.target.value)}
-        placeholder="0x… token address"
-        aria-label="Token address"
-        spellCheck={false}
-        autoComplete="off"
-      />
-      {props.error && <div className="alert">{props.error}</div>}
-      <button type="submit" className="primary" disabled={!valid || props.busy}>
-        {props.busy ? <Spinner /> : "Open the token"}
-      </button>
-    </form>
+    </Tabs.Root>
   );
 }

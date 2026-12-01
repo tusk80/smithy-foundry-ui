@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "./api";
 import type { Blocks, Change, ChangeReply, Fork, Info, State, Word } from "./types";
-import { Address, amount, short, Spinner } from "./bits";
+import { Address, amount, Glyph, short, Spinner, Status } from "./bits";
 import { APP } from "./name";
 
 const isAddr = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s.trim());
@@ -40,13 +40,18 @@ function useTool(onState: (s: State) => void, after: () => void) {
 
 function Result({ outcome }: { outcome: Outcome }) {
   if (!outcome) return null;
-  if (outcome.error) return <div className="alert">{outcome.error}</div>;
+  if (outcome.error)
+    return (
+      <p className="alert" role="alert">
+        {outcome.error}
+      </p>
+    );
   const c = outcome.change!;
   return (
-    <div className="change">
-      <strong>{c.label}</strong>
+    <div className="change" role="status">
+      <Status tone="ok">{c.label}</Status>
       {c.lines?.map((l, i) => (
-        <span key={i} className="dim">
+        <span key={i} className="change__line mono">
           {l}
         </span>
       ))}
@@ -61,7 +66,7 @@ function Picks({ items, onPick }: { items: { label: string; value?: string }[]; 
   return (
     <div className="chips">
       {shown.map((i) => (
-        <button type="button" key={i.label} className="chip" onClick={() => onPick(i.value!)}>
+        <button type="button" key={i.label} className="chip chip--sm" onClick={() => onPick(i.value!)}>
           {i.label}
         </button>
       ))}
@@ -71,9 +76,9 @@ function Picks({ items, onPick }: { items: { label: string; value?: string }[]; 
 
 function Card({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
-    <section className="card tool">
-      <header>
-        <h3>{title}</h3>
+    <section className="tool">
+      <header className="tool__h">
+        <h2 className="tool__title">{title}</h2>
         <p className="hint">{hint}</p>
       </header>
       {children}
@@ -152,9 +157,9 @@ function BalanceTool({
     >
       <form className="tool-form" onSubmit={submit}>
         <label className="field">
-          <span className="field-label">Address</span>
+          <span className="field__k">Address</span>
           <input
-            className="mono"
+            className="input mono"
             value={holder}
             onChange={(e) => setHolder(e.target.value)}
             placeholder="0x…"
@@ -163,9 +168,9 @@ function BalanceTool({
           <Picks items={wallets} onPick={setHolder} />
         </label>
         <label className="field">
-          <span className="field-label">Token</span>
+          <span className="field__k">Token</span>
           <input
-            className="mono"
+            className="input mono"
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder={`empty: ${fork.chain.native}`}
@@ -174,10 +179,10 @@ function BalanceTool({
           <Picks items={tokens} onPick={setToken} />
         </label>
         <label className="field">
-          <span className="field-label">Amount, in whole units</span>
-          <input className="mono" value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" />
+          <span className="field__k">Amount, in whole units</span>
+          <input className="input mono" value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" />
         </label>
-        <button type="submit" className="primary" disabled={!valid || busy}>
+        <button type="submit" className="run" disabled={!valid || busy}>
           {busy ? <Spinner /> : "Set the balance"}
         </button>
       </form>
@@ -229,9 +234,9 @@ function StorageTool({ picks, onState, after }: ToolProps & { picks: Pick[] }) {
     >
       <form className="tool-form" onSubmit={write}>
         <label className="field">
-          <span className="field-label">Contract</span>
+          <span className="field__k">Contract</span>
           <input
-            className="mono"
+            className="input mono"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="0x…"
@@ -241,9 +246,9 @@ function StorageTool({ picks, onState, after }: ToolProps & { picks: Pick[] }) {
         </label>
         <div className="tool-row">
           <label className="field">
-            <span className="field-label">Slot</span>
+            <span className="field__k">Slot</span>
             <input
-              className="mono"
+              className="input mono"
               value={slot}
               onChange={(e) => setSlot(e.target.value)}
               placeholder="0 or 0x…"
@@ -251,9 +256,9 @@ function StorageTool({ picks, onState, after }: ToolProps & { picks: Pick[] }) {
             />
           </label>
           <label className="field">
-            <span className="field-label">Mapping key (optional)</span>
+            <span className="field__k">Mapping key (optional)</span>
             <input
-              className="mono"
+              className="input mono"
               value={key}
               onChange={(e) => setKey(e.target.value)}
               placeholder="0x… or a number"
@@ -264,42 +269,42 @@ function StorageTool({ picks, onState, after }: ToolProps & { picks: Pick[] }) {
         <span className="hint">
           With a key, the slot is a mapping's: {APP} reads keccak256(key . slot), where Solidity keeps mapping[key].
         </span>
-        <button type="button" className="ghost" onClick={read} disabled={!ready || reading}>
+        <button type="button" className="btn" onClick={read} disabled={!ready || reading}>
           {reading ? <Spinner /> : "Read the slot"}
         </button>
-        {readError && <div className="alert">{readError}</div>}
+        {readError && <p className="alert">{readError}</p>}
         {word && (
           <div className="word">
-            <span className="k">Value</span>
-            <code className="hex">{word.value}</code>
+            <span className="field__k">Value</span>
+            <code className="hex mono">{word.value}</code>
             {word.as_address ? (
               <>
-                <span className="k">As an address</span>
+                <span className="field__k">As an address</span>
                 <span>
                   <Address value={word.as_address} />
                 </span>
               </>
             ) : (
               <>
-                <span className="k">As a number</span>
-                <code className="hex">{amount(word.number)}</code>
+                <span className="field__k">As a number</span>
+                <code className="hex mono">{amount(word.number)}</code>
               </>
             )}
-            <span className="k">Slot</span>
-            <code className="hex dim">{word.slot}</code>
+            <span className="field__k">Slot</span>
+            <code className="hex mono dim">{word.slot}</code>
           </div>
         )}
         <label className="field">
-          <span className="field-label">New value</span>
+          <span className="field__k">New value</span>
           <input
-            className="mono"
+            className="input mono"
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder="a number, or 0x hex up to 32 bytes"
             spellCheck={false}
           />
         </label>
-        <button type="submit" className="primary" disabled={!ready || !value.trim() || busy}>
+        <button type="submit" className="run" disabled={!ready || !value.trim() || busy}>
           {busy ? <Spinner /> : "Write the slot"}
         </button>
       </form>
@@ -332,9 +337,9 @@ function CodeTool({ onState, after }: ToolProps) {
     >
       <form className="tool-form" onSubmit={submit}>
         <label className="field">
-          <span className="field-label">Address</span>
+          <span className="field__k">Address</span>
           <input
-            className="mono"
+            className="input mono"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="0x…"
@@ -342,9 +347,9 @@ function CodeTool({ onState, after }: ToolProps) {
           />
         </label>
         <label className="field">
-          <span className="field-label">Copy the code of</span>
+          <span className="field__k">Copy the code of</span>
           <input
-            className="mono"
+            className="input mono"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
             placeholder="0x… (or leave empty and paste below)"
@@ -353,9 +358,9 @@ function CodeTool({ onState, after }: ToolProps) {
         </label>
         {from.trim() === "" && (
           <label className="field">
-            <span className="field-label">Runtime bytecode</span>
+            <span className="field__k">Runtime bytecode</span>
             <textarea
-              className="mono"
+              className="input mono"
               rows={3}
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -364,7 +369,7 @@ function CodeTool({ onState, after }: ToolProps) {
             />
           </label>
         )}
-        <button type="submit" className="primary" disabled={!valid || busy}>
+        <button type="submit" className="run" disabled={!valid || busy}>
           {busy ? <Spinner /> : "Replace the code"}
         </button>
       </form>
@@ -433,7 +438,8 @@ function ClockTool({ blocks, onState, after }: ToolProps & { blocks?: Blocks }) 
     >
       {blocks && (
         <p className="now">
-          Block <b>{blocks.head.toLocaleString()}</b> · {blocks.clock}
+          <span className="k">Now</span> block <span className="mono">{blocks.head.toLocaleString("en-US")}</span>
+          <span className="dim">·</span> <span className="mono">{blocks.clock}</span>
         </p>
       )}
       <form
@@ -445,36 +451,36 @@ function ClockTool({ blocks, onState, after }: ToolProps & { blocks?: Blocks }) 
       >
         <div className="tool-row">
           <label className="field">
-            <span className="field-label">Blocks</span>
+            <span className="field__k">Blocks</span>
             <input
-              className="mono"
+              className="input mono"
               value={count}
               onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))}
               inputMode="numeric"
             />
           </label>
           <label className="field">
-            <span className="field-label">Seconds apart</span>
+            <span className="field__k">Seconds apart</span>
             <input
-              className="mono"
+              className="input mono"
               value={gap}
               onChange={(e) => setGap(e.target.value.replace(/\D/g, ""))}
               inputMode="numeric"
             />
           </label>
         </div>
-        <button type="submit" className="ghost" disabled={!(n > 0 && g > 0) || mining.busy}>
+        <button type="submit" className="btn" disabled={!(n > 0 && g > 0) || mining.busy}>
           {mining.busy ? <Spinner /> : "Mine"}
         </button>
       </form>
       <Result outcome={mining.outcome} />
       <div className="tool-form">
-        <span className="field-label">Jump the clock forward</span>
+        <span className="field__k">Jump the clock forward</span>
         <div className="tool-buttons">
           {jumps.map(([label, secs]) => (
             <button
               type="button"
-              className="ghost"
+              className="btn"
               key={label}
               disabled={!(now > 0) || jumping.busy}
               onClick={() => jumping.run(() => api.setTime(now + secs))}
@@ -493,17 +499,17 @@ function ClockTool({ blocks, onState, after }: ToolProps & { blocks?: Blocks }) 
         }}
       >
         <label className="field">
-          <span className="field-label">Or to a time, in UTC</span>
+          <span className="field__k">Or to a time, in UTC</span>
           <span className="input-row">
             <input
-              className="mono"
+              className="input mono"
               value={at}
               onChange={(e) => setAt(e.target.value)}
               placeholder={now > 0 ? utcText(now + 86400) : "2026-12-31 23:59"}
               spellCheck={false}
               autoComplete="off"
             />
-            <button type="submit" className="ghost" disabled={!later || jumping.busy}>
+            <button type="submit" className="btn" disabled={!later || jumping.busy}>
               Jump
             </button>
           </span>
@@ -551,11 +557,13 @@ function StateTool({ onState, after }: ToolProps) {
       hint="Save every account the fork has touched or changed, with code, storage and balances, and load it back later, on this fork or a new one. It is Anvil's own format: anvil --load-state reads it too."
     >
       <div className="tool-buttons">
-        <button type="button" className="ghost" onClick={save} disabled={saving}>
-          {saving ? <Spinner /> : "Save to a file"}
+        <button type="button" className="btn" onClick={save} disabled={saving}>
+          {saving ? <Spinner /> : <Glyph name="file" />}
+          Save to a file
         </button>
-        <button type="button" className="ghost" onClick={() => file.current?.click()} disabled={busy}>
-          {busy ? <Spinner /> : "Load a file"}
+        <button type="button" className="btn" onClick={() => file.current?.click()} disabled={busy}>
+          {busy ? <Spinner /> : <Glyph name="load" />}
+          Load a file
         </button>
         <input
           ref={file}
@@ -569,7 +577,7 @@ function StateTool({ onState, after }: ToolProps) {
           }}
         />
       </div>
-      {saveError && <div className="alert">{saveError}</div>}
+      {saveError && <p className="alert">{saveError}</p>}
       <Result outcome={outcome} />
     </Card>
   );
@@ -583,8 +591,9 @@ function BlockList(props: { fork: Fork; blocks?: Blocks; error?: string; loading
       hint="Every transaction mined since the fork started, newest first. Empty blocks are left out."
     >
       <div className="tool-buttons">
-        <button type="button" className="ghost" onClick={props.onRefresh} disabled={props.loading}>
-          {props.loading ? <Spinner /> : "Refresh"}
+        <button type="button" className="btn" onClick={props.onRefresh} disabled={props.loading}>
+          {props.loading ? <Spinner /> : <Glyph name="refresh" />}
+          Refresh
         </button>
         {blocks && (
           <span className="dim">
@@ -592,7 +601,7 @@ function BlockList(props: { fork: Fork; blocks?: Blocks; error?: string; loading
           </span>
         )}
       </div>
-      {props.error && <div className="alert">{props.error}</div>}
+      {props.error && <p className="alert">{props.error}</p>}
       {blocks && blocks.blocks.length === 0 && (
         <p className="dim">No transactions on this fork yet: run a step or send a call.</p>
       )}
@@ -600,12 +609,14 @@ function BlockList(props: { fork: Fork; blocks?: Blocks; error?: string; loading
         {blocks?.blocks.map((b) => (
           <div className="block" key={b.number}>
             <div className="block-head">
-              <span>Block {b.number.toLocaleString()}</span>
+              <span>
+                Block <span className="mono">{b.number.toLocaleString("en-US")}</span>
+              </span>
               <span className="dim">{b.time}</span>
             </div>
             {b.txs.map((t) => (
-              <div className={`btx ${t.ok ? "" : "bad"}`} key={t.hash}>
-                <span className={`badge ${t.ok ? "good" : "bad"}`}>{t.ok ? "ok" : "reverted"}</span>
+              <div className={`btx ${t.ok ? "" : "is-hot"}`} key={t.hash}>
+                <Status tone={t.ok ? "ok" : "hot"}>{t.ok ? "ok" : "reverted"}</Status>
                 <span className="btx-who">
                   <span title={t.from}>{t.from_name || short(t.from)}</span> →{" "}
                   {t.to ? (
@@ -614,14 +625,14 @@ function BlockList(props: { fork: Fork; blocks?: Blocks; error?: string; loading
                     <span title={t.created}>new contract {t.created && short(t.created)}</span>
                   )}
                 </span>
-                <code className="btx-fn">{t.function ? t.function.split("(")[0] : t.selector || ""}</code>
+                <code className="btx-fn mono">{t.function ? t.function.split("(")[0] : t.selector || ""}</code>
                 {t.value && (
                   <span>
                     {amount(t.value)} {fork.chain.native}
                   </span>
                 )}
                 <span className="dim">gas {t.gas.toLocaleString()}</span>
-                <span className="dim" title={t.hash}>
+                <span className="dim mono" title={t.hash}>
                   {short(t.hash)}
                 </span>
               </div>

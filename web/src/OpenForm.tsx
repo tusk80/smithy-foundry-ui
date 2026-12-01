@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { Chain } from "./types";
-import { Spinner } from "./bits";
+import { Glyph, Spinner } from "./bits";
 import { APP } from "./name";
 
 // Addresses anyone can try: tokens with deep, plain pools.
@@ -43,7 +43,7 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
   };
 
   return (
-    <form className="start card" onSubmit={submit}>
+    <form className="start" onSubmit={submit}>
       <h1>Start a fork</h1>
       <p className="lead">
         {APP} forks the chain into a local Anvil node. Trade a token step by step, or call any function of any contract
@@ -51,27 +51,21 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
       </p>
 
       <div className="field">
-        <span className="field-label">Chain</span>
-        <div className="seg chains" role="radiogroup" aria-label="Chain">
+        <span className="k">Chain</span>
+        <div className="chips chains" role="radiogroup" aria-label="Chain">
           {chains.map((c) => (
             <button
               type="button"
               key={c.key}
               role="radio"
               aria-checked={chain === c.key}
-              className={chain === c.key ? "on" : ""}
+              className="chip"
               onClick={() => setChain(c.key)}
             >
               {c.name}
             </button>
           ))}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={custom}
-            className={custom ? "on" : ""}
-            onClick={() => setChain(CUSTOM)}
-          >
+          <button type="button" role="radio" aria-checked={custom} className="chip" onClick={() => setChain(CUSTOM)}>
             Other chain
           </button>
         </div>
@@ -79,9 +73,9 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
 
       {custom && (
         <label className="field">
-          <span className="field-label">RPC URL of the chain</span>
+          <span className="k">RPC URL of the chain</span>
           <input
-            className="mono"
+            className="input mono"
             value={rpc}
             onChange={(e) => setRpc(e.target.value)}
             placeholder="https://…"
@@ -96,9 +90,9 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
       )}
 
       <label className="field">
-        <span className="field-label">Token or contract (optional)</span>
+        <span className="k">Token or contract (optional)</span>
         <input
-          className="mono"
+          className="input mono"
           value={token}
           onChange={(e) => setToken(e.target.value)}
           placeholder="0x…"
@@ -110,23 +104,29 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
         <div className="examples">
           Try{" "}
           {examples[chain].map((x) => (
-            <button type="button" className="link" key={x.token} onClick={() => setToken(x.token)}>
+            <button type="button" className="chip mono" key={x.token} onClick={() => setToken(x.token)}>
               {x.label}
             </button>
           ))}
         </div>
       )}
 
-      <button type="button" className="link disclose" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
-        {advanced ? "▾" : "▸"} {custom ? "Block" : "RPC and block"}
+      <button
+        type="button"
+        className="linkbtn disclose"
+        onClick={() => setAdvanced(!advanced)}
+        aria-expanded={advanced}
+      >
+        {custom ? "Fork block" : "Your RPC and the fork block"}
+        <Glyph name="chev" />
       </button>
       {advanced && (
         <div className="advanced">
           {!custom && (
             <label className="field">
-              <span className="field-label">Your RPC URL (optional)</span>
+              <span className="k">Your RPC URL (optional)</span>
               <input
-                className="mono"
+                className="input mono"
                 value={rpc}
                 onChange={(e) => setRpc(e.target.value)}
                 placeholder={current ? `default: ${current.rpc}` : ""}
@@ -139,9 +139,9 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
             </label>
           )}
           <label className="field">
-            <span className="field-label">Fork block (optional)</span>
+            <span className="k">Fork block (optional)</span>
             <input
-              className="mono"
+              className="input mono"
               value={block}
               onChange={(e) => setBlock(e.target.value.replace(/\D/g, ""))}
               placeholder="latest"
@@ -152,20 +152,25 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
         </div>
       )}
 
-      {error && <div className="alert">{error}</div>}
+      {error && (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      )}
 
-      <button type="submit" className="primary" disabled={!valid || busy}>
+      <button type="submit" className="run run--wide" disabled={!valid || busy}>
         {busy ? (
           <>
             <Spinner /> Forking {current?.name ?? "the chain"}…
           </>
         ) : (
-          "Start the fork"
+          <>
+            Start the fork
+            <Glyph name="enter" />
+          </>
         )}
       </button>
-      {busy && (
-        <p className="hint center">The first fork fetches the token's state from the RPC, usually 5 to 30 seconds.</p>
-      )}
+      {busy && <p className="hint">The first fork fetches the token's state from the RPC, usually 5 to 30 seconds.</p>}
     </form>
   );
 }

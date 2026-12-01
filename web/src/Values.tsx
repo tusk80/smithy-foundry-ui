@@ -5,7 +5,7 @@ export function ValueView({ v }: { v: Value }) {
   return (
     <div className="val">
       {v.name && <span className="val-name">{v.name}</span>}
-      <span className="val-type">{v.type}</span>
+      <span className="val-type mono">{v.type}</span>
       {Array.isArray(v.value) ? (
         v.value.length === 0 ? (
           <span className="val-v dim">[]</span>
@@ -17,7 +17,7 @@ export function ValueView({ v }: { v: Value }) {
           </div>
         )
       ) : (
-        <code className="val-v">{String(v.value)}</code>
+        <code className="val-v mono">{String(v.value)}</code>
       )}
     </div>
   );

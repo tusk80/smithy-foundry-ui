@@ -1,19 +1,134 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Entry, Info, PoolInfo, Result } from "./types";
-import { Address, amount, short, Spinner, TaxBadge, ZERO } from "./bits";
-import { ResultCard } from "./ResultCard";
+import { Collapsible } from "@base-ui/react/collapsible";
+import clsx from "clsx";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import type { Chain, Entry, Info, PoolInfo, Result } from "./types";
+import { Address, amount, Glyph, Spinner, taxTone, ZERO } from "./bits";
+import { APP } from "./name";
+import { STAGGER_MS, Steps } from "./Steps";
 
-const chips = ["buy 0.1", "sell 40%", "sell 2%", "transfer 10%", "wait 1d", "sell all", "undo", "reset"];
+const chips = ["buy 0.1", "sell 40%", "sell 2%", "transfer 10%", "wait 1d", "sell all"];
 
 interface Props {
   info: Info;
-  rpc: string;
   history: Entry[];
   busy: boolean;
   error?: string;
   notes: Result[];
   onRun: (line: string) => void;
   onPool: (pool: string) => void;
+}
+
+/**
+ * The trade lab: the token's facts in one strip, the step line, the verdict and the steps. Steps
+ * that land while the page is open pop in, and a sale that reverts strikes through "Sell".
+ */
+export function Lab({ info, history: entries, busy, error, notes, onRun, onPool }: Props) {
+  // Which entries are new in this render: those from `base` on landed since the last one.
+  const mounted = useRef(false);
+  const seen = useRef(entries.length);
+  const base = seen.current;
+  useEffect(() => {
+    mounted.current = true;
+    seen.current = entries.length;
+  });
+  const live = mounted.current;
+  const trades = entries.flatMap((e) => (e.lab ? [e.lab] : []));
+  let lastSell = -1;
+  entries.forEach((e, i) => {
+    if (e.lab?.kind === "sell") lastSell = i;
+  });
+  const hit = live && lastSell >= base ? (lastSell - base) * STAGGER_MS : 0;
+
+  return (
+    <>
+      <div className="band">
+        <Facts info={info} busy={busy} onPool={onPool} />
+      </div>
+      <div className="main">
+        <StepLine busy={busy} error={error} notes={notes} onRun={onRun} />
+        <Verdict history={trades} symbol={info.symbol || "the token"} hit={hit} />
+        <Steps entries={entries} info={info} busy={busy} base={base} live={live} />
+      </div>
+    </>
+  );
+}
+
+/** The token, in one strip: what it is, where it trades, who owns it. */
+function Facts({ info, busy, onPool }: { info: Info; busy: boolean; onPool: (p: string) => void }) {
+  const pools = info.pools ?? [];
+  return (
+    <Collapsible.Root>
+      <dl className="facts" aria-label="Token">
+        <div className="fact fact--token">
+          <dt>Token</dt>
+          <dd>
+            <span className="fact__name">
+              {info.name || "Unnamed token"}
+              {info.symbol && info.symbol !== info.name && <span className="fact__sym">{info.symbol}</span>}
+            </span>
+            <Address value={info.token} explorer={info.explorer} full />
+          </dd>
+        </div>
+        <div className="fact">
+          <dt>Pool</dt>
+          <dd>
+            <span>
+              {info.dex}
+              {info.fee && ` ${info.fee}`} · {info.paired}{" "}
+              {pools.length > 1 ? (
+                <Collapsible.Trigger className="linkbtn">
+                  the deepest of {pools.length}
+                  <Glyph name="chev" />
+                </Collapsible.Trigger>
+              ) : (
+                <span className="dim">· the only pool</span>
+              )}
+            </span>
+            {info.pool_token && (
+              <span className="fact__sub mono">
+                <span className="nw">
+                  <span className="dim">holds</span> {amount(info.pool_token)}{" "}
+                  <span className="dim">{info.symbol}</span>
+                </span>{" "}
+                <span className="nw">
+                  + {amount(info.pool_paired)} <span className="dim">{info.paired}</span>
+                </span>
+              </span>
+            )}
+            {info.via && (
+              <span className="fact__sub">
+                route {info.native} → {info.via} → {info.symbol || "token"}
+              </span>
+            )}
+          </dd>
+        </div>
+        <div className="fact">
+          <dt>Owner</dt>
+          <dd>
+            {!info.owner ? (
+              <span className="dim">no owner() function</span>
+            ) : info.owner === ZERO ? (
+              <span>
+                renounced <span className="dim mono">0x0000…0000</span>
+              </span>
+            ) : (
+              <Address value={info.owner} explorer={info.explorer} />
+            )}
+            {info.total_supply && (
+              <span className="fact__sub">
+                supply <span className="mono">{amount(info.total_supply)}</span>
+              </span>
+            )}
+          </dd>
+        </div>
+      </dl>
+      {pools.length > 1 && (
+        <Collapsible.Panel className="pools-panel">
+          <PoolList pools={pools} current={info.pool} native={info.native} busy={busy} onPick={onPool} />
+        </Collapsible.Panel>
+      )}
+    </Collapsible.Root>
+  );
 }
 
 /** A pool's depth, rounded for a list: "14,448", "3.14", "0.0021". */
@@ -43,8 +158,7 @@ function PoolList(props: {
   const deepest = Math.max(...pools.map((p) => Number(p.depth) || 0)) || 1;
   const shown = all ? pools : pools.filter((p, i) => i < POOLS_SHOWN || p.address === current);
   return (
-    <div className="field">
-      <span className="field-label">Pools, deepest first</span>
+    <div className="pools-wrap">
       <ul className="pools">
         {shown.map((p) => {
           const on = p.address === current;
@@ -53,21 +167,22 @@ function PoolList(props: {
             <li key={p.address}>
               <button
                 type="button"
-                className={`pool ${on ? "on" : ""}`}
+                className={clsx("pool", on && "on")}
                 disabled={props.busy || on}
                 onClick={() => props.onPick(p.address)}
                 title={on ? `Trading in ${p.address}` : `Trade in ${p.address}`}
                 aria-pressed={on}
               >
-                <span className="pool-name">
+                <span className="pool__name">
                   {p.dex}
                   {p.fee && <span className="dim"> {p.fee}</span>}
                   <span className="dim"> · {p.paired}</span>
+                  {on && <span className="tag">trading here</span>}
                 </span>
-                <span className="pool-depth">
-                  {depth(p.depth)} {native}
+                <span className="pool__depth mono">
+                  {depth(p.depth)} <span className="dim">{native}</span>
                 </span>
-                <span className="pool-bar" aria-hidden="true">
+                <span className="pool__bar" aria-hidden="true">
                   <span style={{ width: `${share}%` }} />
                 </span>
               </button>
@@ -75,218 +190,262 @@ function PoolList(props: {
           );
         })}
       </ul>
-      {pools.length > POOLS_SHOWN && (
-        <button type="button" className="link pools-more" onClick={() => setAll(!all)}>
-          {all ? "Show the deepest only" : `Show all ${pools.length} pools`}
-        </button>
-      )}
-      <span className="hint">
-        Depth is what a pool holds of the coin it pairs the token with, in {native}. Switching keeps your steps.
-      </span>
+      <p className="pools__foot">
+        <span>
+          Depth is what a pool holds of the coin it pairs the token with, in {native}. Switching keeps your steps.
+        </span>
+        {pools.length > POOLS_SHOWN && (
+          <button type="button" className="linkbtn" onClick={() => setAll(!all)}>
+            {all ? "Show the deepest only" : `Show all ${pools.length} pools`}
+          </button>
+        )}
+      </p>
     </div>
   );
 }
 
-/** The last buy's and sell's tax seen on the fork, as a quick read. */
-function lastTax(history: Result[], kind: string) {
-  for (let i = history.length - 1; i >= 0; i--) {
-    const r = history[i];
-    if (r.kind === kind && r.tax_pct !== undefined && r.ok) return r.tax_pct;
-  }
-  return undefined;
-}
-
-function sellBlocked(history: Result[]) {
-  const last = [...history].reverse().find((r) => r.kind === "sell");
-  return last ? last.reverted || (!last.ok && !last.error) : false;
-}
-
-export function Lab({ info, rpc, history: entries, busy, error, notes, onRun, onPool }: Props) {
-  const pools = info.pools ?? [];
-  const history = entries.filter((e) => e.lab).map((e) => e.lab!);
+/** The step line: free text, Enter runs it. Quick steps run in a click. */
+function StepLine(props: { busy: boolean; error?: string; notes: Result[]; onRun: (line: string) => void }) {
+  const { busy, onRun } = props;
   const [line, setLine] = useState("");
-  const bottom = useRef<HTMLDivElement>(null);
-  const buyTax = lastTax(history, "buy");
-  const sellTax = lastTax(history, "sell");
-  const blocked = sellBlocked(history);
-
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [entries.length, notes.length]);
-
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!line.trim() || busy) return;
     onRun(line.trim());
     setLine("");
   };
-
   return (
-    <div className="lab">
-      <aside className="card token">
-        <div className="token-head">
-          <h2>{info.name || "Unnamed token"}</h2>
-          {info.symbol && <span className="sym">{info.symbol}</span>}
-        </div>
-        <Address value={info.token} explorer={info.explorer} />
-        <dl>
-          <dt>Chain</dt>
-          <dd>{info.chain}</dd>
-          <dt>Pool</dt>
-          <dd>
-            {info.dex}
-            {info.fee && ` ${info.fee}`}, paired with {info.paired}
-            <br />
-            <Address value={info.pool} explorer={info.explorer} />
-          </dd>
-          {info.via && (
-            <>
-              <dt>Route</dt>
-              <dd>
-                {info.native} → {info.via} → {info.symbol || "token"}
-              </dd>
-            </>
-          )}
-          {info.pool_token && (
-            <>
-              <dt>Pool holds</dt>
-              <dd>
-                {amount(info.pool_token)} {info.symbol}
-                <br />
-                {amount(info.pool_paired)} {info.paired}
-              </dd>
-            </>
-          )}
-          {info.total_supply && (
-            <>
-              <dt>Supply</dt>
-              <dd>{amount(info.total_supply)}</dd>
-            </>
-          )}
-          <dt>Owner</dt>
-          <dd>
-            {!info.owner ? (
-              <span className="dim">no owner() function</span>
-            ) : info.owner === ZERO ? (
-              <span className="dim">renounced (zero address)</span>
-            ) : (
-              <Address value={info.owner} explorer={info.explorer} />
-            )}
-          </dd>
-          <dt>Fork</dt>
-          <dd>
-            block {info.block.toLocaleString()} via {rpc}
-          </dd>
-          <dt>Test wallet</dt>
-          <dd>
-            <Address value={info.wallet} />
-          </dd>
-        </dl>
-        {pools.length > 1 && (
-          <PoolList pools={pools} current={info.pool} native={info.native} busy={busy} onPick={onPool} />
-        )}
-        <div className="seen">
-          <span className="field-label">Seen on this fork</span>
-          <div className="seen-row">
-            {buyTax === undefined ? (
-              <span className="badge muted">buy tax ?</span>
-            ) : (
-              <TaxBadge pct={buyTax} label="buy" />
-            )}
-            {blocked ? (
-              <span className="badge bad">sell blocked</span>
-            ) : sellTax === undefined ? (
-              <span className="badge muted">sell tax ?</span>
-            ) : (
-              <TaxBadge pct={sellTax} label="sell" />
-            )}
-          </div>
-        </div>
-      </aside>
+    <form className="line" onSubmit={submit}>
+      <div className="line__box">
+        <label htmlFor="step" className="k">
+          Step
+        </label>
+        <input
+          id="step"
+          className="line__input mono"
+          value={line}
+          onChange={(e) => setLine(e.target.value)}
+          placeholder="buy 0.1, sell 40%, wait 1d, sell all"
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <button type="submit" className="run" disabled={busy || !line.trim()}>
+          {busy ? <Spinner /> : "Run"}
+          {!busy && <Glyph name="enter" />}
+        </button>
+      </div>
+      <div className="chips" role="group" aria-labelledby="quick-k">
+        <span className="chips__k" id="quick-k">
+          Quick steps
+        </span>
+        {chips.map((c) => (
+          <button key={c} type="button" className="chip mono" disabled={busy} onClick={() => onRun(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+      {props.notes.map((n, i) => (
+        <p className={clsx("line__note", n.error && "is-err")} role="status" key={i}>
+          <code className="mono">{n.step}</code> {n.error || n.note || "done"}
+        </p>
+      ))}
+      {props.error && (
+        <p className="alert" role="alert">
+          {props.error}
+        </p>
+      )}
+    </form>
+  );
+}
 
-      <section className="work">
-        <div className="stepwrap">
-          <form className="stepbar card" onSubmit={submit}>
-            <div className="stepbar-row">
-              <input
-                className="mono"
-                value={line}
-                onChange={(e) => setLine(e.target.value)}
-                placeholder="buy 0.1, sell 40%, wait 1d, as owner call setFee(uint256) 99, sell all"
-                aria-label="Steps"
-                spellCheck={false}
-                autoComplete="off"
-                disabled={busy}
-              />
-              <button type="submit" className="primary" disabled={busy || !line.trim()}>
-                {busy ? <Spinner /> : "Run"}
-              </button>
-            </div>
-            <div className="chips">
-              {chips.map((c) => (
-                <button type="button" key={c} className="chip" disabled={busy} onClick={() => onRun(c)}>
-                  {c}
-                </button>
-              ))}
-            </div>
-          </form>
-        </div>
+/** The latest run of a kind of step, leaving out ones that could not run at all. */
+function latest(history: Result[], kind: string) {
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i].kind === kind && !history[i].error) return history[i];
+  }
+  return undefined;
+}
 
-        {error && <div className="alert">{error}</div>}
+type WordState = "wait" | "ok" | "warn" | "struck";
 
-        {entries.length === 0 && notes.length === 0 && (
-          <div className="empty">
-            <p>No steps yet. Start with a buy, then try to sell some of it.</p>
-            <p className="dim">
-              Steps: <code>buy 0.1</code> · <code>sell 40%</code> · <code>sell 1000 tokens</code> ·{" "}
-              <code>transfer 10%</code> · <code>wait 1h</code> · <code>as owner call pause()</code> ·{" "}
-              <code>as 0xAddr call setFee(uint256) 5</code> · <code>undo</code> · <code>reset</code>
-            </p>
-          </div>
-        )}
+function stateOf(r?: Result): WordState {
+  if (!r) return "wait";
+  if (r.reverted || !r.ok) return "struck";
+  return r.tax_pct !== undefined && taxTone(r.tax_pct) !== "ok" ? "warn" : "ok";
+}
 
-        <div className="timeline">
-          {entries.map((e, i) =>
-            e.lab ? (
-              <ResultCard key={i} r={e.lab} info={info} index={i} />
-            ) : e.fork ? (
-              <details className="call-row tool-entry" key={i}>
-                <summary>
-                  <span className="n">{i + 1}</span>
-                  <span className="badge hot">fork tool</span>
-                  <span className="tool-label">{e.fork.label}</span>
-                </summary>
-                {e.fork.lines && e.fork.lines.length > 0 && (
-                  <div className="tool-lines">
-                    {e.fork.lines.map((l, j) => (
-                      <span key={j}>{l}</span>
-                    ))}
-                  </div>
-                )}
-              </details>
-            ) : (
-              <div className={`call-row ${e.call!.ok ? "good" : "bad"}`} key={i}>
-                <span className="n">{i + 1}</span>
-                <span>
-                  contract call <code>{e.call!.label}</code> on {e.call!.to_name || short(e.call!.to)}
-                </span>
-                <span className={`badge ${e.call!.ok ? "good" : "bad"}`}>{e.call!.ok ? "ok" : "reverted"}</span>
-              </div>
-            ),
-          )}
-          {notes.map((n, i) => (
-            <div className={`note-line ${n.error ? "err" : ""}`} key={`n${i}`}>
-              <code>{n.step}</code> {n.error || n.note || "done"}
-            </div>
-          ))}
-          {busy && (
-            <div className="note-line">
-              <Spinner /> running on the fork…
-            </div>
-          )}
-          <div ref={bottom} />
-        </div>
-      </section>
+const pct = (r?: Result) => (r?.tax_pct !== undefined ? `${r.tax_pct.toFixed(2)}%` : "");
+
+/** What the word's status line says. `long` is left out on narrow screens. */
+function statusLine(kind: string, r?: Result): { text: string; long?: string } {
+  const s = stateOf(r);
+  if (!r) return { text: "not tried yet" };
+  if (s === "struck")
+    return { text: r.reverted ? "reverted" : "failed", long: r.reverted ? undefined : ": nothing arrived" };
+  if (r.tax_pct === undefined) return { text: "went through" };
+  if (kind === "transfer")
+    return r.tax_pct === 0 ? { text: "0.00% tax", long: ", arrived whole" } : { text: `${pct(r)} taken on the way` };
+  return { text: `${pct(r)} tax` };
+}
+
+/** The sentence under the verdict: what the steps so far add up to. */
+function sentence(buy: Result | undefined, sell: Result | undefined, transfer: Result | undefined, sym: string) {
+  const [b, s, t] = [stateOf(buy), stateOf(sell), stateOf(transfer)];
+  if (s === "struck" && t === "struck")
+    return { lead: "Locked.", hot: true, text: `${sym} can be bought but neither sold nor moved to another wallet.` };
+  if (s === "struck" && t === "ok")
+    return {
+      lead: "Honeypot.",
+      hot: true,
+      text: `You can buy ${sym} and pass it to another wallet, but selling it fails.`,
+    };
+  if (s === "struck")
+    return { lead: "Selling fails.", hot: true, text: "Try a transfer to see whether only selling is blocked." };
+  if (b === "struck")
+    return {
+      lead: "Buying fails.",
+      hot: true,
+      text: "The buy did not go through on this fork; its reason is in the steps below.",
+    };
+  if (s === "warn") return { lead: "Heavy sell tax.", hot: true, text: `Each sale loses ${pct(sell)} on this fork.` };
+  if (b === "warn") return { lead: "Heavy buy tax.", hot: true, text: `Each buy loses ${pct(buy)} on this fork.` };
+  if (s === "ok")
+    return {
+      lead: "No trap seen so far.",
+      hot: false,
+      text: `Buying and selling work here${buy ? `: ${pct(buy) || "no"} tax to buy, ${pct(sell) || "no"} to sell` : ""}. Try wait 1d, then sell again, to catch traps that wait.`,
+    };
+  if (b === "ok") return { lead: "Bought.", hot: false, text: "Now try to sell some of it." };
+  return { text: "Run a buy, then try to sell some of it. A transfer shows whether only selling is blocked." };
+}
+
+/**
+ * The verdict is three words, each with a plain status line under it. A word stays outlined
+ * until its step runs. When a sale reverts, a bar of hot metal heats in across Sell and the word
+ * takes one jolt, like metal hit on the anvil. `hit` delays that until the sale's row lands.
+ */
+function Verdict({ history, symbol, hit }: { history: Result[]; symbol: string; hit: number }) {
+  const buy = latest(history, "buy");
+  const sell = latest(history, "sell");
+  const transfer = latest(history, "transfer");
+  const line = sentence(buy, sell, transfer, symbol);
+  return (
+    <section className="verdict" aria-labelledby="verdict-k">
+      <h2 className="k verdict__k" id="verdict-k">
+        Verdict on this fork
+      </h2>
+      <div className="verbs" aria-live="polite">
+        <Word word="Buy" kind="buy" r={buy} hit={hit} />
+        <span className="verbs__dot" aria-hidden="true">
+          ·
+        </span>
+        <Word word="Sell" kind="sell" r={sell} hit={hit} />
+        <span className="verbs__dot" aria-hidden="true">
+          ·
+        </span>
+        <Word word="Transfer" kind="transfer" r={transfer} hit={hit} />
+      </div>
+      <p className="verdict__line">
+        {line.lead && <strong className={clsx(line.hot && "is-hot")}>{line.lead}</strong>} {line.text}
+      </p>
+    </section>
+  );
+}
+
+function Word({ word, kind, r, hit: hitNow }: { word: string; kind: string; r?: Result; hit: number }) {
+  const state = stateOf(r);
+  const struck = state === "struck";
+  // A word already struck when the page opened is shown struck, without the jolt.
+  const still = useRef(struck);
+  const hit = useRef(hitNow);
+  const wasStruck = useRef(struck);
+  if (struck && !wasStruck.current) hit.current = hitNow;
+  useEffect(() => {
+    if (!struck) still.current = false;
+    wasStruck.current = struck;
+  }, [struck]);
+  const line = statusLine(kind, r);
+  const tone = state === "struck" ? "is-hot" : state === "warn" ? "is-warn" : state === "ok" ? "is-ok" : "is-wait";
+  const icon: ReactNode =
+    state === "wait" ? null : <Glyph name={state === "struck" ? "no" : state === "warn" ? "warn" : "check"} />;
+  return (
+    <div
+      className={clsx("verb", `verb--${state}`, struck && still.current && "is-still")}
+      style={{ "--hit": `${hit.current}ms` } as CSSProperties}
+    >
+      <span className="verb__w">
+        {struck && <span className="sr">Can't </span>}
+        {word}
+        <span className="strike" aria-hidden="true" />
+      </span>
+      <span className={clsx("verb__s mono", tone)}>
+        {icon}
+        <span>
+          {line.text}
+          {line.long && <span className="long">{line.long}</span>}
+        </span>
+      </span>
     </div>
+  );
+}
+
+/** "a, b or c" */
+function or(list: string[]) {
+  return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} or ${list[list.length - 1]}`;
+}
+
+/** Before a token is open: paste one to trade it. */
+export function LabStart(props: { busy: boolean; error?: string; chain: Chain; onOpen: (token: string) => void }) {
+  const { chain } = props;
+  const [token, setToken] = useState("");
+  const dexes = chain.dexes ?? [];
+  if (dexes.length === 0) {
+    return (
+      <div className="start">
+        <h1>Trade a token</h1>
+        <p className="lead">
+          {APP} knows no exchanges on {chain.name}, so the trade lab can't trade here. The Contract and Fork tabs work
+          on any chain.
+        </p>
+      </div>
+    );
+  }
+  const valid = /^0x[0-9a-fA-F]{40}$/.test(token.trim());
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (valid && !props.busy) props.onOpen(token.trim());
+  };
+  return (
+    <form className="start" onSubmit={submit}>
+      <h1>Trade a token</h1>
+      <p className="lead">
+        Paste a token that trades on {or(dexes.map((d) => d.name))} against{" "}
+        {or([`W${chain.native}`, ...(chain.stables ?? []).map((s) => s.symbol)])}. {APP} trades in its deepest pool, and
+        you get a test wallet that can buy, sell, wait and call the owner's functions, all on this fork.
+      </p>
+      <div className="line__box">
+        <label htmlFor="lab-token" className="k">
+          Token
+        </label>
+        <input
+          id="lab-token"
+          className="line__input mono"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder="0x…"
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <button type="submit" className="run" disabled={!valid || props.busy}>
+          {props.busy ? <Spinner /> : "Open"}
+          {!props.busy && <Glyph name="enter" />}
+        </button>
+      </div>
+      {props.error && (
+        <p className="alert" role="alert">
+          {props.error}
+        </p>
+      )}
+    </form>
   );
 }

@@ -114,8 +114,9 @@ stablecoin.
 | Polygon | `pol` | QuickSwap V2, Uniswap V3 | WPOL, USDC, USDT |
 
 Pools are ranked by depth: how much a pool holds of the coin it pairs the token with, valued in the
-chain's coin. The lab trades in the deepest one, because a trade moves its price least. The token card
-lists the others, deepest first, and you can switch to any of them; in the terminal, pass `-pool`.
+chain's coin. The lab trades in the deepest one, because a trade moves its price least. The token strip
+at the top of the lab lists the others, deepest first, and you can switch to any of them; in the terminal,
+pass `-pool`.
 Your steps so far stay on the fork and can still be undone.
 
 A token paired with a stablecoin is traded through the stablecoin's own pool with the wrapped coin on
@@ -186,7 +187,7 @@ zero"), and custom errors with their arguments.
 ## The Fork tab
 
 Tools that change the fork directly, the way Anvil's cheat codes do. Each change joins the undo
-history next to your trade steps and contract calls, and the trade lab's timeline lists it.
+history next to your trade steps and contract calls, and the trade lab's step list shows it.
 
 | Tool | What it does |
 | --- | --- |
@@ -342,4 +343,6 @@ starts.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The app embeds the Geist and Martian Mono fonts, both under the
+[SIL Open Font License 1.1](https://openfontlicense.org); their licence files ship in the `@fontsource-variable`
+packages listed in `web/package.json`.

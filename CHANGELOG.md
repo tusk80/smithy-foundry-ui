@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A new look for the whole app. The trade lab leads with a verdict: Buy, Sell and Transfer in large type, each with a
+  plain status under it, and a sentence that says what the steps add up to, like "Honeypot." when only selling fails.
+  A sale that reverts strikes through "Sell" with one jolt, and amounts pop in as each step lands. Reduced motion keeps
+  them still.
+- Every step is one row: what was paid, sent or tried, a line through the pool, what arrived, and the tax, with ok or
+  REVERTED and the reason shown under a failed step. Details, token transfers and the holding open from the row.
+- The token's facts sit in one strip above the lab; its other pools open from there.
+- Close fork asks first. Light and dark themes follow the system, in Geist and Martian Mono.
 - The trade lab lists a token's pools as a ranked list with depth bars, so thin pools look thin.
 - The Fork tab's clock jumps by an hour, a day, a week or 30 days, or to a typed UTC time.
 - Clearer storage reads, expandable fork-tool rows in the lab's timeline, and a compact header on phones.

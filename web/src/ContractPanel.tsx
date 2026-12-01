@@ -1,7 +1,9 @@
+import { Collapsible } from "@base-ui/react/collapsible";
+import clsx from "clsx";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "./api";
 import type { CallRequest, ContractInfo, Fn, Fork, Param, ReadResult, State, TxResult } from "./types";
-import { Address, amount, short, Spinner, ZERO } from "./bits";
+import { Address, amount, Chevron, Glyph, short, Spinner, Status, ZERO } from "./bits";
 import { ValueList } from "./Values";
 import { TxView } from "./TxView";
 
@@ -41,7 +43,6 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
   const [address, setAddress] = useState(initial ?? "");
   const [abi, setAbi] = useState("");
   const [key, setKey] = useState(loadKey);
-  const [more, setMore] = useState(false);
   const [info, setInfo] = useState<ContractInfo>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -117,30 +118,35 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
 
   return (
     <div className="cpanel">
-      <form className="card cbar" onSubmit={load}>
-        <div className="stepbar-row">
+      <form className="line" onSubmit={load}>
+        <div className="line__box">
+          <label htmlFor="contract-addr" className="k">
+            Contract
+          </label>
           <input
-            className="mono"
+            id="contract-addr"
+            className="line__input mono"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder={`Any contract on ${fork.chain.name}: 0x…`}
-            aria-label="Contract address"
             spellCheck={false}
             autoComplete="off"
           />
-          <button type="submit" className="primary" disabled={!valid || loading}>
+          <button type="submit" className="run" disabled={!valid || loading}>
             {loading ? <Spinner /> : "Load"}
+            {!loading && <Glyph name="enter" />}
           </button>
         </div>
-        <button type="button" className="link disclose" onClick={() => setMore(!more)} aria-expanded={more}>
-          {more ? "▾" : "▸"} Paste an ABI or add an Etherscan key
-        </button>
-        {more && (
-          <div className="advanced">
+        <Collapsible.Root>
+          <Collapsible.Trigger className="linkbtn disclose">
+            Paste an ABI or add an Etherscan key
+            <Glyph name="chev" />
+          </Collapsible.Trigger>
+          <Collapsible.Panel className="advanced">
             <label className="field">
-              <span className="field-label">ABI (optional)</span>
+              <span className="field__k">ABI (optional)</span>
               <textarea
-                className="mono"
+                className="input mono"
                 rows={4}
                 value={abi}
                 onChange={(e) => setAbi(e.target.value)}
@@ -150,9 +156,9 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
               <span className="hint">Used instead of Sourcify and Etherscan when given.</span>
             </label>
             <label className="field">
-              <span className="field-label">Etherscan API key (optional)</span>
+              <span className="field__k">Etherscan API key (optional)</span>
               <input
-                className="mono"
+                className="input mono"
                 type="password"
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
@@ -164,9 +170,13 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
                 Kept in this browser only. Without a key the ABI comes from Sourcify, or is read from the bytecode.
               </span>
             </label>
-          </div>
+          </Collapsible.Panel>
+        </Collapsible.Root>
+        {error && (
+          <p className="alert" role="alert">
+            {error}
+          </p>
         )}
-        {error && <div className="alert">{error}</div>}
       </form>
 
       {!info && !loading && (
@@ -180,28 +190,64 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
       )}
 
       {info && (
-        <div className="lab">
-          <aside className="card token">
-            <div className="token-head">
-              <h2>{info.name || "Unnamed contract"}</h2>
-              <span className={`badge ${info.source === "bytecode" ? "warn" : "good"}`}>
-                {sourceLabel(info.source)}
-              </span>
+        <>
+          <section className="sheet" aria-label="Contract">
+            <div className="sheet__head">
+              <h2 className="sheet__name">{info.name || "Unnamed contract"}</h2>
+              <span className={clsx("tag", info.source === "bytecode" && "tag--warn")}>{sourceLabel(info.source)}</span>
+              <Address value={info.address} explorer={fork.chain.explorer} full />
             </div>
-            <Address value={info.address} explorer={fork.chain.explorer} />
-            <dl>
-              <dt>Code</dt>
-              <dd>{info.code_size.toLocaleString()} bytes</dd>
-              <dt>Balance</dt>
-              <dd>
-                {amount(info.balance)} {fork.chain.native}
-              </dd>
+            <dl className="kv">
+              <div>
+                <dt>Code</dt>
+                <dd>
+                  <span className="mono">{info.code_size.toLocaleString()}</span> bytes
+                </dd>
+              </div>
+              <div>
+                <dt>Balance</dt>
+                <dd>
+                  <span className="mono">{amount(info.balance)}</span> {fork.chain.native}
+                </dd>
+              </div>
+              {info.token && (
+                <div>
+                  <dt>Token</dt>
+                  <dd>
+                    {info.token.name} ({info.token.symbol}), {info.token.decimals} decimals
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>Owner</dt>
+                <dd>
+                  {!info.owner ? (
+                    <span className="dim">no owner() function</span>
+                  ) : info.owner === ZERO ? (
+                    <span>
+                      renounced <span className="dim mono">0x0000…0000</span>
+                    </span>
+                  ) : (
+                    <Address value={info.owner} explorer={fork.chain.explorer} />
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Functions</dt>
+                <dd>
+                  {info.functions.length - info.unnamed} named
+                  {info.unnamed > 0 && <span className="dim">, {info.unnamed} unnamed</span>}
+                </dd>
+              </div>
               {info.proxy && (
-                <>
+                <div className="kv__wide">
                   <dt>Proxy</dt>
                   <dd className="stack">
-                    <span>{info.proxy.kind}</span>
-                    <Address value={info.proxy.implementation} explorer={fork.chain.explorer} label="impl" />
+                    <span className="warn-line">
+                      <Glyph name="warn" />
+                      {info.proxy.kind}: its code can change
+                    </span>
+                    <Address value={info.proxy.implementation} explorer={fork.chain.explorer} label="implementation" />
                     {info.proxy.beacon && (
                       <Address value={info.proxy.beacon} explorer={fork.chain.explorer} label="beacon" />
                     )}
@@ -209,31 +255,8 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
                       <Address value={info.proxy.admin} explorer={fork.chain.explorer} label="admin" />
                     )}
                   </dd>
-                </>
+                </div>
               )}
-              {info.token && (
-                <>
-                  <dt>Token</dt>
-                  <dd>
-                    {info.token.name} ({info.token.symbol}), {info.token.decimals} decimals
-                  </dd>
-                </>
-              )}
-              <dt>Owner</dt>
-              <dd>
-                {!info.owner ? (
-                  <span className="dim">no owner() function</span>
-                ) : info.owner === ZERO ? (
-                  <span className="dim">renounced (zero address)</span>
-                ) : (
-                  <Address value={info.owner} explorer={fork.chain.explorer} />
-                )}
-              </dd>
-              <dt>Functions</dt>
-              <dd>
-                {info.functions.length - info.unnamed} named
-                {info.unnamed > 0 && <span className="dim">, {info.unnamed} unnamed</span>}
-              </dd>
             </dl>
             {info.notes && info.notes.length > 0 && (
               <ul className="notes">
@@ -242,16 +265,18 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
                 ))}
               </ul>
             )}
-            <div className="seen">
-              <span className="field-label">Call as</span>
-              <div className="seg" role="radiogroup" aria-label="Call as">
+            <div className="callas">
+              <span className="k" id="callas-k">
+                Call as
+              </span>
+              <div className="chips" role="radiogroup" aria-labelledby="callas-k">
                 {callers.map((c) => (
                   <button
                     type="button"
                     key={c.key}
                     role="radio"
                     aria-checked={as === c.key}
-                    className={as === c.key ? "on" : ""}
+                    className="chip"
                     onClick={() => setAs(c.key)}
                   >
                     {c.label}
@@ -260,7 +285,7 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
               </div>
               {as === "other" ? (
                 <input
-                  className="mono"
+                  className="input mono"
                   value={other}
                   onChange={(e) => setOther(e.target.value)}
                   placeholder="0x… any address, impersonated"
@@ -270,7 +295,7 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
                 />
               ) : (
                 <span className="hint">
-                  {short(from)}{" "}
+                  <span className="mono">{short(from)}</span>{" "}
                   {as === "me"
                     ? `was given 1000 ${fork.chain.native} on the fork`
                     : as === "lab"
@@ -279,25 +304,25 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
                 </span>
               )}
             </div>
-          </aside>
+          </section>
 
-          <section className="work">
-            {info.functions.length > 8 && (
-              <input
-                className="filter"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filter functions by name or selector"
-                aria-label="Filter functions"
-                spellCheck={false}
-              />
-            )}
-            {groups.map((g) => (
-              <div className="fgroup" key={g.title}>
-                <div className="fgroup-head">
-                  <h3>{g.title}</h3>
-                  <span className="hint">{g.hint}</span>
-                </div>
+          {info.functions.length > 8 && (
+            <input
+              className="input filter"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Filter functions by name or selector"
+              aria-label="Filter functions"
+              spellCheck={false}
+            />
+          )}
+          {groups.map((g) => (
+            <section className="fgroup" key={g.title} aria-label={g.title}>
+              <div className="fgroup__h">
+                <h3 className="k">{g.title}</h3>
+                <span className="hint">{g.hint}</span>
+              </div>
+              <ul className="list">
                 {g.fns.map((f) => (
                   <FnRow
                     key={f.selector + f.signature}
@@ -309,12 +334,12 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
                     onState={onState}
                   />
                 ))}
-              </div>
-            ))}
-            {info.functions.length === 0 && <div className="dim">No functions found in this contract's code.</div>}
-            <RawCall address={info.address} from={fromOk ? from : ""} native={fork.chain.native} onState={onState} />
-          </section>
-        </div>
+              </ul>
+            </section>
+          ))}
+          {info.functions.length === 0 && <p className="empty">No functions found in this contract's code.</p>}
+          <RawCall address={info.address} from={fromOk ? from : ""} native={fork.chain.native} onState={onState} />
+        </>
       )}
     </div>
   );
@@ -408,106 +433,106 @@ function FnRow({ f, address, from, native, token, onState }: RowProps) {
   };
 
   return (
-    <div className={`fn ${open ? "expanded" : ""}`}>
-      <button type="button" className="fn-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="caret">{open ? "▾" : "▸"}</span>
-        <code className="fn-sig">
+    <Collapsible.Root render={<li />} className="fn" open={open} onOpenChange={setOpen}>
+      <Collapsible.Trigger className="fn__head">
+        <code className="fn__sig mono">
           {unnamed ? <span className="dim">unnamed</span> : <b>{f.name}</b>}
           {!unnamed && <span className="dim">({f.inputs.map((p) => p.type).join(", ")})</span>}
         </code>
-        <code className="dim sel">{f.selector}</code>
-        {f.mutability === "payable" && <span className="badge warn">payable</span>}
-        {f.guessed && !unnamed && (
-          <span className="badge muted" title="named by a signature database, not a verified ABI">
-            guessed
-          </span>
+        <code className="fn__sel mono">{f.selector}</code>
+        <span className="fn__tags">
+          {f.mutability === "payable" && <span className="tag tag--warn">payable</span>}
+          {f.guessed && !unnamed && (
+            <span className="tag" title="named by a signature database, not a verified ABI">
+              guessed
+            </span>
+          )}
+          {f.proxy && <span className="tag">proxy's own</span>}
+        </span>
+        <Chevron />
+      </Collapsible.Trigger>
+      <Collapsible.Panel render={<form onSubmit={submit} />} className="fn__body">
+        {unnamed && (
+          <label className="field">
+            <span className="field__k">Signature</span>
+            <input
+              className="input mono"
+              value={sig}
+              onChange={(e) => setSig(e.target.value)}
+              placeholder={`a signature whose selector is ${f.selector}, e.g. setFee(uint256)`}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </label>
         )}
-        {f.proxy && <span className="badge muted">proxy's own</span>}
-      </button>
-      {open && (
-        <form className="fn-body" onSubmit={submit}>
-          {unnamed && (
-            <label className="field">
-              <span className="field-label">Signature</span>
-              <input
-                className="mono"
-                value={sig}
-                onChange={(e) => setSig(e.target.value)}
-                placeholder={`a signature whose selector is ${f.selector}, e.g. setFee(uint256)`}
-                spellCheck={false}
-                autoComplete="off"
-              />
+        {inputs.map((p, i) => {
+          const set = (v: string) => {
+            const next = [...args];
+            next[i] = v;
+            setArgs(next);
+          };
+          const scale = token && token.decimals > 0 && /^uint/.test(p.type) && !p.type.endsWith("]");
+          return (
+            <label className="field" key={i}>
+              <span className="field__k">
+                <span className="mono">{p.name || `argument ${i + 1}`}</span> <span className="dim mono">{p.type}</span>
+              </span>
+              <span className="input-row">
+                <input
+                  className="input mono"
+                  value={args[i] ?? ""}
+                  onChange={(e) => set(e.target.value)}
+                  placeholder={placeholder(p)}
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+                {scale && (
+                  <button
+                    type="button"
+                    className="btn"
+                    title={`Turn whole ${token.symbol} into raw units (× 10^${token.decimals})`}
+                    disabled={toUnits(args[i] ?? "", token.decimals) === undefined}
+                    onClick={() => set(toUnits(args[i] ?? "", token.decimals)!)}
+                  >
+                    ×10^{token.decimals}
+                  </button>
+                )}
+              </span>
             </label>
-          )}
-          {inputs.map((p, i) => {
-            const set = (v: string) => {
-              const next = [...args];
-              next[i] = v;
-              setArgs(next);
-            };
-            const scale = token && token.decimals > 0 && /^uint/.test(p.type) && !p.type.endsWith("]");
-            return (
-              <label className="field" key={i}>
-                <span className="field-label">
-                  {p.name || `argument ${i + 1}`} <span className="lc">{p.type}</span>
-                </span>
-                <span className="input-row">
-                  <input
-                    className="mono"
-                    value={args[i] ?? ""}
-                    onChange={(e) => set(e.target.value)}
-                    placeholder={placeholder(p)}
-                    spellCheck={false}
-                    autoComplete="off"
-                  />
-                  {scale && (
-                    <button
-                      type="button"
-                      className="ghost"
-                      title={`Turn whole ${token.symbol} into raw units (× 10^${token.decimals})`}
-                      disabled={toUnits(args[i] ?? "", token.decimals) === undefined}
-                      onClick={() => set(toUnits(args[i] ?? "", token.decimals)!)}
-                    >
-                      ×10^{token.decimals}
-                    </button>
-                  )}
-                </span>
-              </label>
-            );
-          })}
-          {(f.mutability === "payable" || f.mutability === "unknown") && (
-            <label className="field">
-              <span className="field-label">Send {native} (optional)</span>
-              <input
-                className="mono"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder="0"
-                inputMode="decimal"
-              />
-            </label>
-          )}
-          <div className="fn-actions">
-            {read ? (
-              <button type="submit" className="primary" disabled={busy || !from}>
-                {busy ? <Spinner /> : "Read"}
+          );
+        })}
+        {(f.mutability === "payable" || f.mutability === "unknown") && (
+          <label className="field">
+            <span className="field__k">Send {native} (optional)</span>
+            <input
+              className="input mono"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="0"
+              inputMode="decimal"
+            />
+          </label>
+        )}
+        <div className="acts-row">
+          {read ? (
+            <button type="submit" className="run" disabled={busy || !from}>
+              {busy ? <Spinner /> : "Read"}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn" disabled={busy || !from} onClick={() => run("read")}>
+                Simulate
               </button>
-            ) : (
-              <>
-                <button type="button" className="ghost" disabled={busy || !from} onClick={() => run("read")}>
-                  Simulate
-                </button>
-                <button type="submit" className="primary" disabled={busy || !from}>
-                  {busy ? <Spinner /> : "Send on the fork"}
-                </button>
-              </>
-            )}
-            {!from && <span className="hint">Enter a valid caller address first.</span>}
-          </div>
-          {out && <OutcomeView out={out} />}
-        </form>
-      )}
-    </div>
+              <button type="submit" className="run" disabled={busy || !from}>
+                {busy ? <Spinner /> : "Send on the fork"}
+              </button>
+            </>
+          )}
+          {!from && <span className="hint">Enter a valid caller address first.</span>}
+        </div>
+        {out && <OutcomeView out={out} />}
+      </Collapsible.Panel>
+    </Collapsible.Root>
   );
 }
 
@@ -541,22 +566,33 @@ function paramsOf(sig: string): Param[] {
 }
 
 function OutcomeView({ out }: { out: Outcome }) {
-  if ("error" in out) return <div className="alert">{out.error}</div>;
+  if ("error" in out)
+    return (
+      <p className="alert" role="alert">
+        {out.error}
+      </p>
+    );
   if ("tx" in out) return <TxView r={out.tx} />;
   const r = out.read;
   return (
-    <div className={`readout ${r.ok ? "good" : "bad"}`}>
+    <div className="readout">
       {r.ok ? (
         <>
-          <span className="field-label">Returned (nothing on the fork changed)</span>
-          {r.outputs ? <ValueList values={r.outputs} /> : <code className="raw">{r.raw || "0x"}</code>}
+          <p className="readout__h">
+            <Status tone="ok">returned</Status>
+            <span className="dim">nothing on the fork changed</span>
+          </p>
+          {r.outputs ? <ValueList values={r.outputs} /> : <code className="raw mono">{r.raw || "0x"}</code>}
         </>
       ) : r.reason ? (
-        <div className="why">
-          <strong>Reverts</strong> {r.reason}
+        <div className="why why--flat">
+          <p className="why__msg">
+            <span className="why__k">Reverts</span>
+            <code className="mono">{r.reason}</code>
+          </p>
         </div>
       ) : (
-        <div className="alert">{r.error}</div>
+        <p className="alert">{r.error}</p>
       )}
     </div>
   );
@@ -595,17 +631,17 @@ function RawCall({ address, from, native, onState }: Omit<RowProps, "f">) {
   };
 
   return (
-    <details className="fgroup raw-call">
-      <summary>
-        <span className="caret">▸</span>
-        <h3>Raw calldata</h3>
+    <Collapsible.Root className="fgroup raw-call">
+      <Collapsible.Trigger className="raw-call__head">
+        <span className="k">Raw calldata</span>
         <span className="hint">send any bytes, for calls the list above does not cover</span>
-      </summary>
-      <div className="fn-body">
+        <Chevron />
+      </Collapsible.Trigger>
+      <Collapsible.Panel className="sheet fn__body">
         <label className="field">
-          <span className="field-label">Calldata</span>
+          <span className="field__k">Calldata</span>
           <input
-            className="mono"
+            className="input mono"
             value={data}
             onChange={(e) => setData(e.target.value)}
             placeholder="0xa9059cbb…"
@@ -614,25 +650,25 @@ function RawCall({ address, from, native, onState }: Omit<RowProps, "f">) {
           />
         </label>
         <label className="field">
-          <span className="field-label">Send {native} (optional)</span>
+          <span className="field__k">Send {native} (optional)</span>
           <input
-            className="mono"
+            className="input mono"
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder="0"
             inputMode="decimal"
           />
         </label>
-        <div className="fn-actions">
-          <button type="button" className="ghost" disabled={busy || !ok || !from} onClick={() => run("read")}>
+        <div className="acts-row">
+          <button type="button" className="btn" disabled={busy || !ok || !from} onClick={() => run("read")}>
             Simulate
           </button>
-          <button type="button" className="primary" disabled={busy || !ok || !from} onClick={() => run("send")}>
+          <button type="button" className="run" disabled={busy || !ok || !from} onClick={() => run("send")}>
             {busy ? <Spinner /> : "Send on the fork"}
           </button>
         </div>
         {out && <OutcomeView out={out} />}
-      </div>
-    </details>
+      </Collapsible.Panel>
+    </Collapsible.Root>
   );
 }

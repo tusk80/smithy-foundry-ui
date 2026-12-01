@@ -1,5 +1,5 @@
 import type { Frame, TxResult } from "./types";
-import { amount, short } from "./bits";
+import { amount, Glyph, short, Status } from "./bits";
 import { inline, ValueList } from "./Values";
 
 function who(addr: string, name?: string) {
@@ -10,9 +10,9 @@ function who(addr: string, name?: string) {
 /** Everything one transaction on the fork did. */
 export function TxView({ r }: { r: TxResult }) {
   return (
-    <div className={`tx ${r.ok ? "good" : "bad"}`}>
-      <div className="tx-head">
-        <span className={`badge ${r.ok ? "good" : "bad"}`}>{r.ok ? "sent" : r.reverted ? "reverted" : "not sent"}</span>
+    <div className="tx">
+      <div className="tx__head">
+        <Status tone={r.ok ? "ok" : "hot"}>{r.ok ? "sent" : r.reverted ? "reverted" : "not sent"}</Status>
         <span>
           as {who(r.from, r.from_name)}
           {r.value && <> with {r.value}</>}
@@ -25,11 +25,14 @@ export function TxView({ r }: { r: TxResult }) {
         )}
       </div>
       {r.reason && (
-        <div className="why">
-          <strong>Reverted</strong> {r.reason}
+        <div className="why why--flat">
+          <p className="why__msg">
+            <span className="why__k">Reverted</span>
+            <code className="mono">{r.reason}</code>
+          </p>
         </div>
       )}
-      {r.error && <div className="alert">{r.error}</div>}
+      {r.error && <p className="alert">{r.error}</p>}
       {r.outputs && r.outputs.length > 0 && (
         <Section title="Returned" open>
           <ValueList values={r.outputs} />
@@ -42,7 +45,7 @@ export function TxView({ r }: { r: TxResult }) {
               {r.tokens.map((t, i) => (
                 <tr key={i}>
                   <td title={t.holder}>{who(t.holder, t.name)}</td>
-                  <td className={`num ${t.delta.startsWith("-") ? "neg" : "pos"}`}>{signedAmount(t.delta)}</td>
+                  <td className={`num mono ${t.delta.startsWith("-") ? "neg" : "pos"}`}>{signedAmount(t.delta)}</td>
                   <td className="sym-cell" title={t.token}>
                     {t.symbol || short(t.token)}
                   </td>
@@ -59,8 +62,8 @@ export function TxView({ r }: { r: TxResult }) {
               {r.coins.map((c, i) => (
                 <tr key={i}>
                   <td title={c.address}>{who(c.address, c.name)}</td>
-                  <td className={`num ${c.delta.startsWith("-") ? "neg" : "pos"}`}>{signedAmount(c.delta)}</td>
-                  <td className="dim">
+                  <td className={`num mono ${c.delta.startsWith("-") ? "neg" : "pos"}`}>{signedAmount(c.delta)}</td>
+                  <td className="dim mono">
                     {c.before} → {c.after}
                   </td>
                 </tr>
@@ -78,11 +81,11 @@ export function TxView({ r }: { r: TxResult }) {
               <li key={i}>
                 <span className="dim">{who(e.address, e.address_name)}</span>{" "}
                 {e.name ? (
-                  <code>
+                  <code className="mono">
                     {e.name}({inline(e.args)})
                   </code>
                 ) : (
-                  <code className="dim">unknown event {e.topics?.[0] ? short(e.topics[0]) : ""}</code>
+                  <code className="dim mono">unknown event {e.topics?.[0] ? short(e.topics[0]) : ""}</code>
                 )}
               </li>
             ))}
@@ -115,15 +118,15 @@ export function TxView({ r }: { r: TxResult }) {
       )}
       {r.trace && (
         <Section title="Call tree" open={!r.ok}>
-          <div className="trace">
+          <div className="trace mono">
             <FrameView f={r.trace} depth={0} />
           </div>
         </Section>
       )}
       {r.notes?.map((n, i) => (
-        <div className="note" key={i}>
+        <p className="tx__note" key={i}>
           {n}
-        </div>
+        </p>
       ))}
     </div>
   );
@@ -145,7 +148,12 @@ function shortWord(w: string) {
 function Section({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
   return (
     <details className="sec" open={open}>
-      <summary>{title}</summary>
+      <summary>
+        <span>{title}</span>
+        <span className="tog" aria-hidden="true">
+          <Glyph name="chev" />
+        </span>
+      </summary>
       <div className="sec-body">{children}</div>
     </details>
   );
