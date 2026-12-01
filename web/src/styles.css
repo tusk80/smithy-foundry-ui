@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #12100e;
   --panel: #1b1815;
   --panel-2: #231f1b;
@@ -20,6 +21,7 @@
 
 @media (prefers-color-scheme: light) {
   :root {
+    color-scheme: light;
     --bg: #f6f3ee;
     --panel: #ffffff;
     --panel-2: #f1ece4;
@@ -120,6 +122,11 @@ small {
   font-size: 13px;
   color: var(--dim);
 }
+.fork-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .fork .dot {
   width: 8px;
   height: 8px;
@@ -177,6 +184,12 @@ select:focus {
   background: var(--hot);
   color: #160c03;
   font-weight: 650;
+}
+.primary:disabled {
+  opacity: 1;
+  background: var(--panel-2);
+  color: var(--dim);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .primary:not(:disabled):hover {
   filter: brightness(1.08);
@@ -321,6 +334,13 @@ select:focus {
   background: var(--panel);
   color: var(--text);
   box-shadow: 0 0 0 1px var(--line);
+}
+.seg.chains {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.seg.chains button {
+  white-space: normal;
 }
 .examples {
   font-size: 13px;
@@ -901,6 +921,10 @@ dd.stack {
   font-weight: 600;
   border-top: 0;
 }
+.grid td.sym-cell {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .grid.small {
   font-size: 12px;
 }
@@ -969,10 +993,34 @@ dd.stack {
   .lab {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* the header is two short rows that scroll away: brand and actions, then the fork */
+  .top {
+    position: static;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 12px;
+  }
+  .brand .tag {
+    display: none;
+  }
   .fork {
-    width: 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
+    display: contents;
+  }
+  .fork-actions {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    justify-content: flex-end;
+  }
+  .fork-actions .ghost {
+    padding: 5px 10px;
+  }
+  .fork-status {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .seg.chains {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sel {
     margin-left: 0;
@@ -1046,15 +1094,19 @@ dd.stack {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 12px;
-  margin: 0;
+  align-items: baseline;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--panel-2);
   font-size: 13px;
 }
-.word dt {
+.word .k {
   color: var(--dim);
+  font-size: 12px;
 }
-.word dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+.word .hex {
+  font-size: 12px;
+  word-break: break-all;
 }
 .now {
   margin: 0;
@@ -1092,11 +1144,107 @@ dd.stack {
 .btx-fn {
   color: var(--hot);
 }
-.call-row.tool-row-entry {
+.badge.hot {
+  background: var(--hot-soft);
+  color: var(--hot);
+}
+details.tool-entry {
+  display: block;
   border-left-color: var(--hot);
+}
+.tool-entry summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  list-style: none;
+}
+.tool-entry summary::-webkit-details-marker {
+  display: none;
+}
+.tool-label {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.tool-lines {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0 32px;
+  color: var(--dim);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 860px) {
   .tools {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* the lab's pool list */
+.pools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.pool {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  text-align: left;
+}
+.pool:not(:disabled):hover {
+  border-color: var(--hot);
+}
+.pool.on {
+  border-color: var(--hot);
+  background: var(--hot-soft);
+}
+.pool:disabled {
+  opacity: 1;
+}
+.pool-name {
+  overflow-wrap: anywhere;
+}
+.pool-depth {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pool-bar {
+  grid-column: 1 / -1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.pool-bar span {
+  display: block;
+  height: 100%;
+  background: var(--hot);
+  opacity: 0.7;
+}
+.pools-more {
+  justify-self: start;
+  font-size: 13px;
+}
+
+@media (max-width: 400px) {
+  .wide-only {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .top .brand .name {
+    display: none;
   }
 }

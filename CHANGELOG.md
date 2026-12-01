@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The trade lab lists a token's pools as a ranked list with depth bars, so thin pools look thin.
+- The Fork tab's clock jumps by an hour, a day, a week or 30 days, or to a typed UTC time.
+- Clearer storage reads, expandable fork-tool rows in the lab's timeline, and a compact header on phones.
+- Fixed: an opened function in the contract panel shrank into a narrow box.
+
 ## v0.3.0: Anvil controls
 
 - Fork any EVM chain from its RPC with **Other chain**: Smithy reads the chain ID, uses the preset when it has one, and

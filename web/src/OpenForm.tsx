@@ -52,7 +52,7 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
 
       <div className="field">
         <span className="field-label">Chain</span>
-        <div className="seg" role="radiogroup" aria-label="Chain">
+        <div className="seg chains" role="radiogroup" aria-label="Chain">
           {chains.map((c) => (
             <button
               type="button"

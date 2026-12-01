@@ -43,7 +43,9 @@ export function TxView({ r }: { r: TxResult }) {
                 <tr key={i}>
                   <td title={t.holder}>{who(t.holder, t.name)}</td>
                   <td className={`num ${t.delta.startsWith("-") ? "neg" : "pos"}`}>{signedAmount(t.delta)}</td>
-                  <td title={t.token}>{t.symbol || short(t.token)}</td>
+                  <td className="sym-cell" title={t.token}>
+                    {t.symbol || short(t.token)}
+                  </td>
                 </tr>
               ))}
             </tbody>

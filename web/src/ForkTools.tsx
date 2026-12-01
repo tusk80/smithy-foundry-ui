@@ -269,22 +269,25 @@ function StorageTool({ picks, onState, after }: ToolProps & { picks: Pick[] }) {
         </button>
         {readError && <div className="alert">{readError}</div>}
         {word && (
-          <dl className="word">
-            <dt>Slot</dt>
-            <dd className="mono">{word.slot}</dd>
-            <dt>Value</dt>
-            <dd className="mono">{word.value}</dd>
-            <dt>As a number</dt>
-            <dd className="mono">{amount(word.number)}</dd>
-            {word.as_address && (
+          <div className="word">
+            <span className="k">Value</span>
+            <code className="hex">{word.value}</code>
+            {word.as_address ? (
               <>
-                <dt>As an address</dt>
-                <dd>
+                <span className="k">As an address</span>
+                <span>
                   <Address value={word.as_address} />
-                </dd>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="k">As a number</span>
+                <code className="hex">{amount(word.number)}</code>
               </>
             )}
-          </dl>
+            <span className="k">Slot</span>
+            <code className="hex dim">{word.slot}</code>
+          </div>
         )}
         <label className="field">
           <span className="field-label">New value</span>
@@ -370,12 +373,47 @@ function CodeTool({ onState, after }: ToolProps) {
   );
 }
 
-/** "2026-11-29 12:00:03 UTC", moved on by seconds, as "2026-11-29T12:00" for a datetime-local input. */
-function inputTime(clock: string | undefined, seconds = 0) {
-  if (!clock) return "";
-  const t = Date.parse(clock.replace(" UTC", "Z").replace(" ", "T"));
-  return isNaN(t) ? "" : new Date(t + seconds * 1000).toISOString().slice(0, 16);
+/** The fork's clock as the server prints it ("2026-11-29 12:00:03 UTC") in unix seconds. */
+function clockSeconds(clock?: string) {
+  return clock ? Date.parse(clock.replace(" UTC", "Z").replace(" ", "T")) / 1000 : NaN;
 }
+
+/** Unix seconds as "2026-11-29 12:00", in UTC. */
+function utcText(seconds: number) {
+  return new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ");
+}
+
+/** "2026-11-29 12:00" (seconds optional, "T" allowed) read as UTC; NaN when it is not a real time. */
+function parseUtc(text: string) {
+  const m = text.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return NaN;
+  const [y, mo, d, h, mi, s] = m.slice(1).map((v) => Number(v ?? 0));
+  const t = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  const real = t.getUTCMonth() === mo - 1 && t.getUTCDate() === d && h < 24 && mi < 60 && s < 60;
+  return real ? t.getTime() / 1000 : NaN;
+}
+
+/** A span of seconds in words: "2 days 3 hours", "45 minutes". */
+function span(seconds: number) {
+  const parts: string[] = [];
+  for (const [n, unit] of [
+    [86400, "day"],
+    [3600, "hour"],
+    [60, "minute"],
+  ] as const) {
+    const k = Math.floor(seconds / n);
+    if (k > 0 && parts.length < 2) parts.push(`${k} ${unit}${k === 1 ? "" : "s"}`);
+    seconds -= k * n;
+  }
+  return parts.join(" ") || "less than a minute";
+}
+
+const jumps: [string, number][] = [
+  ["+1 hour", 3600],
+  ["+1 day", 86400],
+  ["+1 week", 7 * 86400],
+  ["+30 days", 30 * 86400],
+];
 
 function ClockTool({ blocks, onState, after }: ToolProps & { blocks?: Blocks }) {
   const [count, setCount] = useState("10");
@@ -385,8 +423,9 @@ function ClockTool({ blocks, onState, after }: ToolProps & { blocks?: Blocks }) 
   const jumping = useTool(onState, after);
   const n = parseInt(count, 10);
   const g = parseInt(gap, 10);
-  const shown = at || inputTime(blocks?.clock, 86400); // a day after the fork's clock until edited
-  const when = shown ? Date.parse(shown + ":00Z") / 1000 : NaN;
+  const now = clockSeconds(blocks?.clock);
+  const when = parseUtc(at);
+  const later = when > now;
   return (
     <Card
       title="Blocks and the clock"
@@ -429,25 +468,55 @@ function ClockTool({ blocks, onState, after }: ToolProps & { blocks?: Blocks }) 
         </button>
       </form>
       <Result outcome={mining.outcome} />
+      <div className="tool-form">
+        <span className="field-label">Jump the clock forward</span>
+        <div className="tool-buttons">
+          {jumps.map(([label, secs]) => (
+            <button
+              type="button"
+              className="ghost"
+              key={label}
+              disabled={!(now > 0) || jumping.busy}
+              onClick={() => jumping.run(() => api.setTime(now + secs))}
+            >
+              {label}
+            </button>
+          ))}
+          {jumping.busy && <Spinner />}
+        </div>
+      </div>
       <form
         className="tool-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (when > 0 && !jumping.busy) jumping.run(() => api.setTime(when));
+          if (later && !jumping.busy) jumping.run(() => api.setTime(when));
         }}
       >
         <label className="field">
-          <span className="field-label">Jump the clock to (UTC)</span>
-          <input
-            type="datetime-local"
-            value={shown}
-            min={inputTime(blocks?.clock)}
-            onChange={(e) => setAt(e.target.value)}
-          />
+          <span className="field-label">Or to a time, in UTC</span>
+          <span className="input-row">
+            <input
+              className="mono"
+              value={at}
+              onChange={(e) => setAt(e.target.value)}
+              placeholder={now > 0 ? utcText(now + 86400) : "2026-12-31 23:59"}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <button type="submit" className="ghost" disabled={!later || jumping.busy}>
+              Jump
+            </button>
+          </span>
+          <span className="hint">
+            {at.trim() === ""
+              ? "Year-month-day hours:minutes, like the fork's clock above."
+              : isNaN(when)
+                ? "Write it as YYYY-MM-DD HH:MM."
+                : !later
+                  ? "That is not later than the fork's clock; it only moves forward."
+                  : `${span(when - now)} after the fork's clock.`}
+          </span>
         </label>
-        <button type="submit" className="ghost" disabled={!(when > 0) || jumping.busy}>
-          {jumping.busy ? <Spinner /> : "Jump"}
-        </button>
       </form>
       <Result outcome={jumping.outcome} />
     </Card>

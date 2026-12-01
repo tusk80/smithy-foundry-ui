@@ -106,9 +106,11 @@ export function App() {
         </div>
         {fork && (
           <div className="fork">
-            <span className="dot" aria-hidden="true" />
-            <span>
-              {fork.chain.name} fork · block {fork.block.toLocaleString()}
+            <span className="fork-status">
+              <span className="dot" aria-hidden="true" />
+              <span>
+                {fork.chain.name} fork · block {fork.block.toLocaleString()}
+              </span>
             </span>
             <span className="fork-actions">
               <button
@@ -129,8 +131,8 @@ export function App() {
               >
                 Reset
               </button>
-              <button type="button" className="ghost" onClick={close} disabled={busy}>
-                Close fork
+              <button type="button" className="ghost" onClick={close} disabled={busy} title="Stop the fork's Anvil">
+                Close<span className="wide-only"> fork</span>
               </button>
             </span>
           </div>

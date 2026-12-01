@@ -24,8 +24,67 @@ function depth(v: string) {
   return n.toLocaleString("en-US", { maximumFractionDigits: digits });
 }
 
-function poolLabel(p: PoolInfo, native: string) {
-  return `${p.dex}${p.fee ? ` ${p.fee}` : ""} · ${p.paired} · ${depth(p.depth)} ${native}`;
+/** How many pools the list shows before "show all": the deepest few, plus the one in use. */
+const POOLS_SHOWN = 4;
+
+/**
+ * The token's pools, deepest first, each with a bar for its depth next to the deepest one's, so
+ * a thin pool looks thin. Clicking one trades there from the next step on.
+ */
+function PoolList(props: {
+  pools: PoolInfo[];
+  current: string;
+  native: string;
+  busy: boolean;
+  onPick: (a: string) => void;
+}) {
+  const { pools, current, native } = props;
+  const [all, setAll] = useState(false);
+  const deepest = Math.max(...pools.map((p) => Number(p.depth) || 0)) || 1;
+  const shown = all ? pools : pools.filter((p, i) => i < POOLS_SHOWN || p.address === current);
+  return (
+    <div className="field">
+      <span className="field-label">Pools, deepest first</span>
+      <ul className="pools">
+        {shown.map((p) => {
+          const on = p.address === current;
+          const share = Math.max(1.5, ((Number(p.depth) || 0) / deepest) * 100);
+          return (
+            <li key={p.address}>
+              <button
+                type="button"
+                className={`pool ${on ? "on" : ""}`}
+                disabled={props.busy || on}
+                onClick={() => props.onPick(p.address)}
+                title={on ? `Trading in ${p.address}` : `Trade in ${p.address}`}
+                aria-pressed={on}
+              >
+                <span className="pool-name">
+                  {p.dex}
+                  {p.fee && <span className="dim"> {p.fee}</span>}
+                  <span className="dim"> · {p.paired}</span>
+                </span>
+                <span className="pool-depth">
+                  {depth(p.depth)} {native}
+                </span>
+                <span className="pool-bar" aria-hidden="true">
+                  <span style={{ width: `${share}%` }} />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {pools.length > POOLS_SHOWN && (
+        <button type="button" className="link pools-more" onClick={() => setAll(!all)}>
+          {all ? "Show the deepest only" : `Show all ${pools.length} pools`}
+        </button>
+      )}
+      <span className="hint">
+        Depth is what a pool holds of the coin it pairs the token with, in {native}. Switching keeps your steps.
+      </span>
+    </div>
+  );
 }
 
 /** The last buy's and sell's tax seen on the fork, as a quick read. */
@@ -124,19 +183,7 @@ export function Lab({ info, rpc, history: entries, busy, error, notes, onRun, on
           </dd>
         </dl>
         {pools.length > 1 && (
-          <label className="field pools">
-            <span className="field-label">Trade in another pool</span>
-            <select value={info.pool} disabled={busy} onChange={(e) => onPool(e.target.value)}>
-              {pools.map((p) => (
-                <option key={p.address} value={p.address}>
-                  {poolLabel(p, info.native)}
-                </option>
-              ))}
-            </select>
-            <span className="hint">
-              Deepest first: what each pool holds of the coin it pairs the token with. Steps so far stay undoable.
-            </span>
-          </label>
+          <PoolList pools={pools} current={info.pool} native={info.native} busy={busy} onPick={onPool} />
         )}
         <div className="seen">
           <span className="field-label">Seen on this fork</span>
@@ -203,12 +250,20 @@ export function Lab({ info, rpc, history: entries, busy, error, notes, onRun, on
             e.lab ? (
               <ResultCard key={i} r={e.lab} info={info} index={i} />
             ) : e.fork ? (
-              <div className="call-row tool-row-entry" key={i}>
-                <span className="n">{i + 1}</span>
-                <span>
-                  fork tool: <b>{e.fork.label}</b>
-                </span>
-              </div>
+              <details className="call-row tool-entry" key={i}>
+                <summary>
+                  <span className="n">{i + 1}</span>
+                  <span className="badge hot">fork tool</span>
+                  <span className="tool-label">{e.fork.label}</span>
+                </summary>
+                {e.fork.lines && e.fork.lines.length > 0 && (
+                  <div className="tool-lines">
+                    {e.fork.lines.map((l, j) => (
+                      <span key={j}>{l}</span>
+                    ))}
+                  </div>
+                )}
+              </details>
             ) : (
               <div className={`call-row ${e.call!.ok ? "good" : "bad"}`} key={i}>
                 <span className="n">{i + 1}</span>
