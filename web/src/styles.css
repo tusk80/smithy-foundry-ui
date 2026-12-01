@@ -267,15 +267,15 @@ select:focus {
   }
 }
 
-/* open form */
-.open {
+/* start form */
+.start {
   max-width: 560px;
   margin: 40px auto;
   display: grid;
   gap: 16px;
   padding: 28px;
 }
-.open h1 {
+.start h1 {
   margin: 0;
   font-size: 24px;
 }
@@ -750,7 +750,7 @@ dd.stack {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.fn.open {
+.fn.expanded {
   border-color: var(--dim);
 }
 .fn-head {
@@ -981,7 +981,7 @@ dd.stack {
   .stepwrap {
     position: static;
   }
-  .open {
+  .start {
     margin: 8px auto;
     padding: 20px;
   }

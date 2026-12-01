@@ -408,7 +408,7 @@ function FnRow({ f, address, from, native, token, onState }: RowProps) {
   };
 
   return (
-    <div className={`fn ${open ? "open" : ""}`}>
+    <div className={`fn ${open ? "expanded" : ""}`}>
       <button type="button" className="fn-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="caret">{open ? "▾" : "▸"}</span>
         <code className="fn-sig">

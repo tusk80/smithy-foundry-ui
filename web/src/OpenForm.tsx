@@ -43,7 +43,7 @@ export function OpenForm({ chains, busy, error, onOpen }: Props) {
   };
 
   return (
-    <form className="open card" onSubmit={submit}>
+    <form className="start card" onSubmit={submit}>
       <h1>Start a fork</h1>
       <p className="lead">
         {APP} forks the chain into a local Anvil node. Trade a token step by step, or call any function of any contract

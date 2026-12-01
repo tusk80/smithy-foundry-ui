@@ -227,7 +227,7 @@ function LabStart(props: { busy: boolean; error?: string; chain: Chain; onOpen: 
   const dexes = chain.dexes ?? [];
   if (dexes.length === 0) {
     return (
-      <div className="open card">
+      <div className="start card">
         <h1>Trade a token</h1>
         <p className="lead">
           {APP} knows no exchanges on {chain.name}, so the trade lab can't trade here. The Contract and Fork tabs work
@@ -242,7 +242,7 @@ function LabStart(props: { busy: boolean; error?: string; chain: Chain; onOpen: 
     if (valid && !props.busy) props.onOpen(token.trim());
   };
   return (
-    <form className="open card" onSubmit={submit}>
+    <form className="start card" onSubmit={submit}>
       <h1>Trade a token</h1>
       <p className="lead">
         Paste a token that trades on {or(dexes.map((d) => d.name))} against{" "}
