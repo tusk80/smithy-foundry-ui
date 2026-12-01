@@ -8,7 +8,7 @@ from a web page, you can buy and sell a token, call any function as any wallet, 
 undo any step. Nothing you do touches the real chain or costs real money. That means you can find out,
 for example, whether a token lets you buy but never sell before anyone puts money into it.
 
-![Smithy on a live BSC honeypot: the buy works, the sell reverts, and the contract panel shows where tokens sent to the pool really go](docs/demo.gif)
+![Smithy on a live BSC honeypot: the buy and the transfer go through, the sale reverts in the router, and Sell is struck through](docs/demo.gif)
 
 ## What you can do with it
 
