@@ -1878,6 +1878,73 @@ textarea.input {
   color: var(--ink);
 }
 
+/* ───────── ChainK9 ───────── */
+
+.k9-mark {
+  width: 14px;
+  height: 16px;
+  flex: none;
+}
+.k9 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--plate-2);
+  color: var(--ink-2);
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.k9 > span {
+  flex: 1;
+  text-wrap: pretty;
+}
+.k9 strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.k9 .k9-mark {
+  width: 18px;
+  height: 21px;
+  color: var(--ink);
+}
+.k9 > .icon {
+  color: var(--ink-3);
+}
+@media (hover: hover) {
+  .k9:hover {
+    border-color: var(--line-2);
+    background: var(--plate);
+  }
+  .k9:hover > .icon {
+    color: var(--ink);
+  }
+}
+.k9--lab {
+  margin: -12px 0 30px;
+  max-width: 820px;
+}
+.foot {
+  display: grid;
+  gap: 6px;
+}
+.foot p {
+  margin: 0;
+}
+.foot__k9 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.foot__k9 a {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
 /* ───────── dialog ───────── */
 
 .backdrop {

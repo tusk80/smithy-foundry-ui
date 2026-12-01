@@ -3,7 +3,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { Chain, Result, State } from "./types";
-import { Glyph, Logo } from "./bits";
+import { Glyph, K9Mark, Logo } from "./bits";
 import { APP } from "./name";
 import { OpenForm } from "./OpenForm";
 import { Lab, LabStart } from "./Lab";
@@ -230,7 +230,17 @@ export function App() {
         </div>
       )}
       <footer className="foot">
-        Every write goes to a local Anvil fork with throwaway wallets. Nothing is sent to a real chain.
+        <p>Every write goes to a local Anvil fork with throwaway wallets. Nothing is sent to a real chain.</p>
+        <p className="foot__k9">
+          <K9Mark />
+          <span>
+            Smithy is made by{" "}
+            <a href="https://chaink9.com" target="_blank" rel="noreferrer">
+              ChainK9
+            </a>
+            . Want every trap check on a token at once? ChainK9 scans it for you.
+          </span>
+        </p>
       </footer>
     </Tabs.Root>
   );

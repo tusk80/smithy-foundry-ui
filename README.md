@@ -1,6 +1,6 @@
 # Smithy
 
-**Handle hot contracts without getting burned.**
+**Handle hot contracts without getting burned.** Made by [ChainK9](https://chaink9.com).
 
 Smithy lets you test any smart contract on a private copy of a real blockchain, running on your own
 computer. Paste a contract address and Smithy copies the chain locally with Foundry's Anvil. Then,
@@ -151,6 +151,17 @@ After each step you see:
 - **Token transfers** in the transaction, with known addresses named, so you can see where a tax went.
 - **Why it failed**, if it did: the contract that refused and its reason.
 - Gas, the transaction hash, the fork's clock, and what your tokens are worth now.
+
+## Checking a token before you buy?
+
+The trade lab checks a token by hand, one step at a time. To run every check at once, use
+[ChainK9](https://chaink9.com), from the people who make Smithy. It forks the chain and really buys and
+sells the token, moves the clock forward and sells again, and tries the owner's powers as the owner, on
+BNB Chain, Ethereum, Base and Arc: dozens of checks in one scan. Paste an address on the site, or call
+it from a trading bot or an AI agent through its API.
+
+For a token on BNB Smart Chain, Ethereum or Base, the trade lab and the contract panel link to its
+ChainK9 report.
 
 ## The contract panel
 

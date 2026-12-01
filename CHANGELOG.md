@@ -9,6 +9,8 @@
 - Every step is one row: what was paid, sent or tried, a line through the pool, what arrived, and the tax, with ok or
   REVERTED and the reason shown under a failed step. Details, token transfers and the holding open from the row.
 - The token's facts sit in one strip above the lab; its other pools open from there.
+- For a token on BNB Smart Chain, Ethereum or Base, the trade lab and the contract panel link to its ChainK9 report,
+  which runs every trap check in one scan.
 - Close fork asks first. Light and dark themes follow the system, in Geist and Martian Mono.
 - The trade lab lists a token's pools as a ranked list with depth bars, so thin pools look thin.
 - The Fork tab's clock jumps by an hour, a day, a week or 30 days, or to a typed UTC time.

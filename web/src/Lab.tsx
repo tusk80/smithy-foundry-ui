@@ -2,7 +2,7 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import clsx from "clsx";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Chain, Entry, Info, PoolInfo, Result } from "./types";
-import { Address, amount, Glyph, Spinner, taxTone, ZERO } from "./bits";
+import { Address, amount, chainK9Report, Glyph, K9Mark, Spinner, taxTone, ZERO } from "./bits";
 import { APP } from "./name";
 import { STAGGER_MS, Steps } from "./Steps";
 
@@ -47,9 +47,26 @@ export function Lab({ info, history: entries, busy, error, notes, onRun, onPool 
       <div className="main">
         <StepLine busy={busy} error={error} notes={notes} onRun={onRun} />
         <Verdict history={trades} symbol={info.symbol || "the token"} hit={hit} />
+        <ChainK9 info={info} />
         <Steps entries={entries} info={info} busy={busy} base={base} live={live} />
       </div>
     </>
+  );
+}
+
+/** ChainK9 runs every check the lab can and more in one scan; its report is a click away. */
+function ChainK9({ info }: { info: Info }) {
+  const href = chainK9Report(info.chain_id, info.token);
+  if (!href) return null;
+  return (
+    <a className="k9 k9--lab" href={href} target="_blank" rel="noreferrer">
+      <K9Mark />
+      <span>
+        <strong>Want every check at once?</strong> ChainK9 scans {info.symbol || "this token"} for you: sells after
+        waiting, the owner's powers, and who can pull the liquidity.
+      </span>
+      <Glyph name="out" />
+    </a>
   );
 }
 
