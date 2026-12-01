@@ -2,7 +2,7 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import clsx from "clsx";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Chain, Entry, Info, PoolInfo, Result } from "./types";
-import { Address, amount, chainK9Report, Glyph, K9Mark, Spinner, taxTone, ZERO } from "./bits";
+import { Address, amount, chainK9Report, Glyph, K9Card, Spinner, taxTone, ZERO } from "./bits";
 import { APP } from "./name";
 import { STAGGER_MS, Steps } from "./Steps";
 
@@ -58,15 +58,14 @@ export function Lab({ info, history: entries, busy, error, notes, onRun, onPool 
 function ChainK9({ info }: { info: Info }) {
   const href = chainK9Report(info.chain_id, info.token);
   if (!href) return null;
+  const sym = info.symbol || "this token";
   return (
-    <a className="k9 k9--lab" href={href} target="_blank" rel="noreferrer">
-      <K9Mark />
-      <span>
-        <strong>Want every check at once?</strong> ChainK9 scans {info.symbol || "this token"} for you: sells after
-        waiting, the owner's powers, and who can pull the liquidity.
-      </span>
-      <Glyph name="out" />
-    </a>
+    <div className="k9-lab">
+      <K9Card href={href} title={`Run every trap check on ${sym} at once`} cta="Scan on ChainK9">
+        ChainK9 buys and sells {sym} on a fork, waits and sells again, tries the owner's powers, and checks who can pull
+        the liquidity: dozens of checks in one scan.
+      </K9Card>
+    </div>
   );
 }
 

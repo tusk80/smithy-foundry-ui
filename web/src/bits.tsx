@@ -245,3 +245,22 @@ export function chainK9Report(chainId: number, token: string) {
   const key: Record<number, string> = { 56: "bsc", 1: "eth", 8453: "base" };
   return key[chainId] ? `https://chaink9.com/token/${key[chainId]}/${token.toLowerCase()}` : undefined;
 }
+
+/** A ChainK9 banner: the mark, a headline, a line on what ChainK9 does, and a button to open it. */
+export function K9Card(props: { href: string; title: ReactNode; children: ReactNode; cta: string }) {
+  return (
+    <a className="k9card" href={props.href} target="_blank" rel="noreferrer">
+      <span className="k9card__mark">
+        <K9Mark />
+      </span>
+      <span className="k9card__body">
+        <span className="k9card__title">{props.title}</span>
+        <span className="k9card__text">{props.children}</span>
+      </span>
+      <span className="k9card__cta">
+        {props.cta}
+        <Glyph name="out" />
+      </span>
+    </a>
+  );
+}

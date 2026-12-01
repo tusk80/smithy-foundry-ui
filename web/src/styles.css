@@ -591,6 +591,7 @@ textarea.input {
   background: var(--ink);
 }
 .fork {
+  order: 1;
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -614,6 +615,7 @@ textarea.input {
   font-size: 13px;
 }
 .acts {
+  order: 3;
   display: flex;
   gap: 6px;
 }
@@ -1885,49 +1887,117 @@ textarea.input {
   height: 16px;
   flex: none;
 }
-.k9 {
+/* A ChainK9 banner: dark like the Run button, so it stands apart from the plates. */
+.k9card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 11px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--plate-2);
-  color: var(--ink-2);
+  gap: 18px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--run);
+  color: var(--run-ink);
   text-decoration: none;
-  transition:
-    border-color 0.15s,
-    background-color 0.15s;
+  transition: background-color 0.15s;
 }
-.k9 > span {
+.k9card__mark {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--run-ink) 10%, transparent);
+}
+.k9card__mark .k9-mark {
+  width: 30px;
+  height: 36px;
+}
+.k9card__body {
   flex: 1;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.k9card__title {
+  font-size: 18px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.k9card__text {
+  font-size: 14px;
+  color: color-mix(in srgb, var(--run-ink) 72%, transparent);
   text-wrap: pretty;
 }
-.k9 strong {
-  color: var(--ink);
+.k9card__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--run-ink);
+  color: var(--run);
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
-.k9 .k9-mark {
-  width: 18px;
-  height: 21px;
-  color: var(--ink);
-}
-.k9 > .icon {
-  color: var(--ink-3);
+.k9card__cta .icon {
+  width: 15px;
+  height: 15px;
 }
 @media (hover: hover) {
-  .k9:hover {
-    border-color: var(--line-2);
-    background: var(--plate);
-  }
-  .k9:hover > .icon {
-    color: var(--ink);
+  .k9card:hover {
+    background: var(--run-hover);
   }
 }
-.k9--lab {
-  margin: -12px 0 30px;
-  max-width: 820px;
+.k9-lab {
+  margin: -8px 0 32px;
 }
+.sheet > .k9card {
+  margin: 2px 0;
+}
+
+/* The header's ChainK9 button. */
+.k9btn {
+  order: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border-radius: 8px;
+  background: var(--run);
+  color: var(--run-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s;
+}
+.k9btn .k9-mark {
+  width: 16px;
+  height: 19px;
+}
+.k9btn > .icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+.k9btn__long {
+  font-weight: 500;
+  opacity: 0.8;
+}
+@media (hover: hover) {
+  .k9btn:hover {
+    background: var(--run-hover);
+  }
+}
+.top__bar > .k9btn:last-child {
+  margin-left: auto;
+}
+
 .foot {
   display: grid;
   gap: 6px;
@@ -2029,11 +2099,43 @@ textarea.input {
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1400px) {
   .top__bar {
-    gap: 24px;
+    gap: 28px;
   }
   .fork__at {
+    display: none;
+  }
+}
+
+@media (max-width: 1200px) {
+  .k9btn__long {
+    display: none;
+  }
+}
+
+/* The token strip goes to two columns before its numbers run into each other. */
+@media (max-width: 1240px) and (min-width: 861px) {
+  .facts {
+    grid-template-columns: 1fr 1fr;
+    justify-content: stretch;
+    gap: 14px 32px;
+  }
+  .fact .nw {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 1100px) {
+  .top__bar {
+    gap: 20px;
+  }
+  .acts .btn {
+    width: 34px;
+    padding: 0;
+  }
+  .acts .btn__label {
     display: none;
   }
 }
@@ -2044,13 +2146,13 @@ textarea.input {
   }
   .top__bar {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr auto auto;
     grid-template-areas:
-      "brand acts"
-      "fork fork"
-      "tabs tabs";
+      "brand k9 acts"
+      "fork fork fork"
+      "tabs tabs tabs";
     height: auto;
-    gap: 0;
+    gap: 0 8px;
     padding: 10px var(--gut) 0;
   }
   .top__bar:has(.brand:only-child) {
@@ -2062,6 +2164,37 @@ textarea.input {
   }
   .acts {
     grid-area: acts;
+  }
+  .k9btn {
+    grid-area: k9;
+    height: 36px;
+    padding: 0 12px;
+  }
+  .k9btn > .icon {
+    display: none;
+  }
+  .top__bar > .k9btn:last-child {
+    margin-left: 0;
+  }
+  .k9card {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding: 16px;
+    gap: 14px;
+  }
+  .k9card__mark {
+    width: 44px;
+    height: 44px;
+  }
+  .k9card__body {
+    flex-basis: calc(100% - 58px);
+  }
+  .k9card__title {
+    font-size: 16px;
+  }
+  .k9card__cta {
+    flex: 1;
+    justify-content: center;
   }
   .fork {
     grid-area: fork;

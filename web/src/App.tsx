@@ -107,6 +107,19 @@ export function App() {
             <Logo />
             <span className="brand__name">{APP}</span>
           </div>
+          <a
+            className="k9btn"
+            href="https://chaink9.com"
+            target="_blank"
+            rel="noreferrer"
+            title="ChainK9 checks tokens for traps"
+          >
+            <K9Mark />
+            <span>
+              <span className="k9btn__long">Scan a token on </span>ChainK9
+            </span>
+            <Glyph name="out" />
+          </a>
           {fork && (
             <>
               <Tabs.List className="tabs" aria-label="Panels">

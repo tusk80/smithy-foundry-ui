@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "./api";
 import type { CallRequest, ContractInfo, Fn, Fork, Param, ReadResult, State, TxResult } from "./types";
-import { Address, amount, chainK9Report, Chevron, Glyph, K9Mark, short, Spinner, Status, ZERO } from "./bits";
+import { Address, amount, chainK9Report, Chevron, Glyph, K9Card, short, Spinner, Status, ZERO } from "./bits";
 import { ValueList } from "./Values";
 import { TxView } from "./TxView";
 
@@ -266,14 +266,14 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
               </ul>
             )}
             {info.token && chainK9Report(fork.chain.id, info.address) && (
-              <a className="k9" href={chainK9Report(fork.chain.id, info.address)} target="_blank" rel="noreferrer">
-                <K9Mark />
-                <span>
-                  <strong>Thinking of buying {info.token.symbol || "this token"}?</strong> ChainK9 checks it for traps:
-                  it buys and sells it on a fork, waits, and tries the owner's powers.
-                </span>
-                <Glyph name="out" />
-              </a>
+              <K9Card
+                href={chainK9Report(fork.chain.id, info.address)!}
+                title={`Thinking of buying ${info.token.symbol || "this token"}?`}
+                cta="Check it on ChainK9"
+              >
+                ChainK9 checks it for traps before you buy: it really trades it on a fork, waits, and tries the owner's
+                powers.
+              </K9Card>
             )}
             <div className="callas">
               <span className="k" id="callas-k">
