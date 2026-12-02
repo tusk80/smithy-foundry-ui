@@ -114,7 +114,8 @@ type GlyphName =
   | "out"
   | "file"
   | "load"
-  | "refresh";
+  | "refresh"
+  | "folder";
 
 const glyphs: Record<GlyphName, ReactNode> = {
   undo: (
@@ -174,6 +175,7 @@ const glyphs: Record<GlyphName, ReactNode> = {
       <path d="M2.5 11v2.5h11V11" />
     </>
   ),
+  folder: <path d="M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" />,
   refresh: (
     <>
       <path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.8" />

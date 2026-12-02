@@ -89,6 +89,19 @@ export interface Result {
   note?: string;
 }
 
+/** Whether Smithy has Foundry's anvil, and how downloading it is going. */
+export interface Setup {
+  needed: boolean;
+  status: "" | "downloading" | "failed";
+  done: number;
+  total: number;
+  error?: string;
+  version: string; // the Foundry release offered
+  archive: string; // its file name; "" when Foundry has none for this machine
+  dir: string; // where anvil is kept
+  platform: string; // "windows/amd64"
+}
+
 export interface Fork {
   chain: Chain;
   block: number;

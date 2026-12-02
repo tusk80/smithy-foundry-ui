@@ -7,6 +7,7 @@ import type {
   ForkReply,
   NoteReply,
   ReadResult,
+  Setup,
   SendReply,
   State,
   StepsReply,
@@ -40,6 +41,11 @@ export const api = {
   openFork: (req: { chain: string; address?: string; rpc?: string; block?: number }) =>
     call<ForkReply>("POST", "/api/fork", req),
   closeFork: () => call<void>("DELETE", "/api/fork"),
+  setup: () => call<Setup>("GET", "/api/setup"),
+  /** Starts downloading anvil; follow it with setup(). */
+  startSetup: () => call<Setup>("POST", "/api/setup", {}),
+  /** Stops Smithy itself, with its fork. */
+  quit: () => call<void>("POST", "/api/quit", {}),
   openLab: (token: string, pool?: string) => call<State>("POST", "/api/lab", { token, pool }),
   steps: (line: string) => call<StepsReply>("POST", "/api/steps", { line }),
   undo: () => call<NoteReply>("POST", "/api/undo", {}),

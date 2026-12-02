@@ -35,6 +35,7 @@ import (
 	"github.com/tusk80/smithy-foundry-ui/internal/anvil"
 	"github.com/tusk80/smithy-foundry-ui/internal/chains"
 	"github.com/tusk80/smithy-foundry-ui/internal/contract"
+	"github.com/tusk80/smithy-foundry-ui/internal/foundry"
 	"github.com/tusk80/smithy-foundry-ui/internal/server"
 	"github.com/tusk80/smithy-foundry-ui/internal/workspace"
 )
@@ -60,20 +61,31 @@ func main() {
 		fmt.Println("smithy", version)
 		return
 	}
-	bin, err := findAnvil(*anvilBin)
-	if err != nil {
-		fail(err)
+	// Started again while it runs, as by a second double-click: show the one already running.
+	if flag.NArg() == 0 && running(*addr) {
+		if !*noOpen {
+			openBrowser("http://" + *addr)
+		}
+		fmt.Println("Smithy is already running on http://" + *addr)
+		return
 	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	anvilVersion, err := anvil.Version(ctx, bin)
-	if err != nil {
+	// Without anvil the web app still starts, and its page offers to download it; terminal mode
+	// can't run without it.
+	bin, err := findAnvil(*anvilBin)
+	if err != nil && (flag.NArg() > 0 || *anvilBin != "anvil") {
 		fail(err)
 	}
-	if anvil.Outdated(anvilVersion) {
-		fmt.Fprintf(os.Stderr, "warning: anvil %s is older than the Foundry %d.x Smithy is tested with; run `foundryup` if forks or traces fail\n", anvilVersion, anvil.Tested)
+	var anvilVersion string
+	if bin != "" {
+		if anvilVersion, err = anvil.Version(ctx, bin); err != nil {
+			fail(err)
+		}
+		if anvil.Outdated(anvilVersion) {
+			fmt.Fprintf(os.Stderr, "warning: anvil %s is older than the Foundry %d.x Smithy is tested with; run `foundryup` if forks or traces fail\n", anvilVersion, anvil.Tested)
+		}
 	}
 
 	if flag.NArg() == 0 {
@@ -90,11 +102,24 @@ func main() {
 // close before anyone could read that, so it waits for Enter first.
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, err)
-	if ownConsole() {
+	if !hasConsole() { // the Windows release runs without a window: say it in a message box
+		alert(err.Error())
+	} else if ownConsole() {
 		fmt.Fprint(os.Stderr, "\nPress Enter to close this window.")
 		bufio.NewReader(os.Stdin).ReadString('\n')
 	}
 	os.Exit(1)
+}
+
+// running reports whether a Smithy already answers on addr.
+func running(addr string) bool {
+	c := &http.Client{Timeout: time.Second}
+	res, err := c.Get("http://" + addr + "/api/chains")
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	return res.StatusCode == http.StatusOK && strings.HasPrefix(res.Header.Get("Content-Type"), "application/json")
 }
 
 // findAnvil finds Foundry's anvil: as given, on PATH, next to smithy itself, or where foundryup
@@ -122,17 +147,10 @@ func findAnvil(bin string) (string, error) {
 			return p, nil
 		}
 	}
-	if runtime.GOOS == "windows" {
-		return "", errors.New(`Smithy needs anvil.exe from Foundry, and could not find it.
-
-To get it:
-  1. Open https://github.com/foundry-rs/foundry/releases and download the file ending in win32_amd64.zip.
-  2. Unzip it and put anvil.exe in the same folder as smithy.exe.
-  3. Start smithy.exe again.
-
-Or install Foundry with foundryup in Git Bash (see https://getfoundry.sh).`)
+	if p, ok := foundry.Installed(); ok { // downloaded by Smithy's own page
+		return p, nil
 	}
-	return "", errors.New("Smithy needs Foundry's anvil, and could not find it on PATH or in ~/.foundry/bin: install Foundry from https://getfoundry.sh, or pass -anvil-bin")
+	return "", errors.New("Smithy needs Foundry's anvil and could not find it. Start smithy with no arguments and its page offers to download it, or install Foundry from https://getfoundry.sh")
 }
 
 func serve(ctx context.Context, addr, anvilBin, anvilVersion string, open bool) error {
@@ -147,11 +165,17 @@ func serve(ctx context.Context, addr, anvilBin, anvilVersion string, open bool) 
 	if err != nil {
 		return fmt.Errorf("listen on %s (is Smithy already running?): %w", addr, err)
 	}
-	s := &server.Server{AnvilBin: anvilBin}
+	ctx, quit := context.WithCancel(ctx)
+	defer quit()
+	s := &server.Server{AnvilBin: anvilBin, Quit: quit}
 	defer s.Close()
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	url := "http://" + l.Addr().String()
-	fmt.Printf("Smithy %s is running on %s with anvil %s (Ctrl+C to stop)\n", version, url, anvilVersion)
+	if anvilVersion == "" {
+		fmt.Printf("Smithy %s is running on %s (Ctrl+C to stop). It needs Foundry's anvil: the page offers to download it, or install Foundry from https://getfoundry.sh\n", version, url)
+	} else {
+		fmt.Printf("Smithy %s is running on %s with anvil %s (Ctrl+C to stop)\n", version, url, anvilVersion)
+	}
 	if ownConsole() {
 		fmt.Println("Keep this window open while you use Smithy; closing it stops Smithy.")
 	}

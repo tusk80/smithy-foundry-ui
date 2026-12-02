@@ -831,6 +831,47 @@ textarea.input {
   color: var(--ink-3);
 }
 
+/* Getting anvil. */
+.setup__facts {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.setup__facts li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--ink-2);
+}
+.setup__facts .icon {
+  margin-top: 3px;
+  color: var(--ok);
+}
+.setup__facts code {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.setup a {
+  color: var(--ok);
+}
+.setup__progress {
+  display: grid;
+  gap: 8px;
+}
+.setup__bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.setup__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--ok);
+  transition: width 0.3s var(--ease);
+}
+
 /* ───────── step line ───────── */
 
 .line {
@@ -2009,6 +2050,10 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.foot__quit {
+  justify-self: start;
+  font-size: 12px;
 }
 .foot__k9 a {
   color: var(--ink-2);

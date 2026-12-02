@@ -6,31 +6,49 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 
+	"github.com/tusk80/smithy-foundry-ui/internal/anvil"
 	"github.com/tusk80/smithy-foundry-ui/internal/chains"
 	"github.com/tusk80/smithy-foundry-ui/internal/contract"
+	"github.com/tusk80/smithy-foundry-ui/internal/foundry"
 	"github.com/tusk80/smithy-foundry-ui/internal/lab"
 	"github.com/tusk80/smithy-foundry-ui/internal/workspace"
 )
 
 // Server keeps at most one fork open at a time.
 type Server struct {
-	AnvilBin string
-	Book     *contract.Book // shared across forks: names and signatures stay cached
+	AnvilBin string // empty until anvil is found or downloaded; the page then offers the download
+	// Install downloads anvil when AnvilBin is empty; nil means foundry.Install.
+	Install func(ctx context.Context, progress func(done, total int64)) (string, error)
+	Quit    func()         // stops Smithy, from the page's Quit button; nil leaves it out
+	Book    *contract.Book // shared across forks: names and signatures stay cached
 
 	mu  sync.Mutex // guards ws and rpc; held while a fork starts or stops
 	ws  *workspace.Workspace
 	rpc string // the open fork's RPC URL, kept only to redact it; never sent to the page
+
+	setup setup
+}
+
+// setup is how getting anvil is going.
+type setup struct {
+	mu          sync.Mutex
+	status      string // "", "downloading", "failed"
+	done, total int64
+	err         string
+	cancel      context.CancelFunc
 }
 
 // State is what the page shows: the fork, the trade lab's token, and the undo history.
@@ -48,12 +66,15 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/chains", s.chains)
 	mux.HandleFunc("GET /api/state", s.state)
+	mux.HandleFunc("GET /api/setup", s.setupState)
+	mux.HandleFunc("POST /api/setup", s.startSetup)
 	mux.HandleFunc("POST /api/fork", s.openFork)
 	mux.HandleFunc("DELETE /api/fork", s.closeFork)
 	mux.HandleFunc("POST /api/lab", s.openLab)
 	mux.HandleFunc("POST /api/steps", s.steps)
 	mux.HandleFunc("POST /api/undo", s.undo)
 	mux.HandleFunc("POST /api/reset", s.reset)
+	mux.HandleFunc("POST /api/quit", s.quit)
 	mux.HandleFunc("POST /api/contract", s.load)
 	mux.HandleFunc("POST /api/contract/read", s.read)
 	mux.HandleFunc("POST /api/contract/send", s.send)
@@ -72,6 +93,11 @@ func (s *Server) Handler() http.Handler {
 
 // Close kills the open fork, if any.
 func (s *Server) Close() {
+	s.setup.mu.Lock()
+	if s.setup.cancel != nil {
+		s.setup.cancel()
+	}
+	s.setup.mu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ws != nil {
@@ -165,6 +191,10 @@ func (s *Server) openFork(w http.ResponseWriter, r *http.Request) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.AnvilBin == "" {
+		fail(w, http.StatusConflict, "Smithy needs Anvil first: download it from the start page")
+		return
+	}
 	if s.ws != nil { // one fork at a time
 		s.ws.Close()
 		s.ws, s.rpc = nil, ""
@@ -195,6 +225,91 @@ func (s *Server) openFork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fail(w, http.StatusBadGateway, "could not fork "+name+" ("+strings.Join(errs, "; ")+"). Try again, or paste your own RPC.")
+}
+
+// setupReply tells the page whether anvil is there and, if not, how getting it is going.
+type setupReply struct {
+	Needed   bool   `json:"needed"`
+	Status   string `json:"status"` // "", "downloading", "failed"
+	Done     int64  `json:"done"`
+	Total    int64  `json:"total"`
+	Error    string `json:"error,omitempty"`
+	Version  string `json:"version"`  // the Foundry release offered
+	Archive  string `json:"archive"`  // its file name; empty when Foundry has none for this machine
+	Dir      string `json:"dir"`      // where anvil is kept
+	Platform string `json:"platform"` // "windows/amd64"
+}
+
+func (s *Server) setupReply() setupReply {
+	s.mu.Lock()
+	needed := s.AnvilBin == ""
+	s.mu.Unlock()
+	r, _ := foundry.Here()
+	dir, _ := foundry.Dir()
+	s.setup.mu.Lock()
+	defer s.setup.mu.Unlock()
+	return setupReply{
+		Needed: needed, Status: s.setup.status, Done: s.setup.done, Total: s.setup.total, Error: s.setup.err,
+		Version: foundry.Version, Archive: r.Archive, Dir: dir, Platform: runtime.GOOS + "/" + runtime.GOARCH,
+	}
+}
+
+func (s *Server) setupState(w http.ResponseWriter, r *http.Request) {
+	reply(w, http.StatusOK, s.setupReply(), "")
+}
+
+// startSetup downloads anvil in the background, once; the page follows it with GET /api/setup.
+func (s *Server) startSetup(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	have := s.AnvilBin != ""
+	s.mu.Unlock()
+	s.setup.mu.Lock()
+	if !have && s.setup.status != "downloading" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		s.setup.status, s.setup.done, s.setup.total, s.setup.err, s.setup.cancel = "downloading", 0, 0, "", cancel
+		go s.download(ctx, cancel)
+	}
+	s.setup.mu.Unlock()
+	reply(w, http.StatusOK, s.setupReply(), "")
+}
+
+func (s *Server) download(ctx context.Context, cancel context.CancelFunc) {
+	defer cancel()
+	install := s.Install
+	if install == nil {
+		install = foundry.Install
+	}
+	bin, err := install(ctx, func(done, total int64) {
+		s.setup.mu.Lock()
+		s.setup.done, s.setup.total = done, total
+		s.setup.mu.Unlock()
+	})
+	if err == nil {
+		if _, verr := anvil.Version(ctx, bin); verr != nil {
+			err = fmt.Errorf("the downloaded anvil does not run: %w", verr)
+		}
+	}
+	s.setup.mu.Lock()
+	defer s.setup.mu.Unlock()
+	if err != nil {
+		s.setup.status, s.setup.err = "failed", err.Error()
+		return
+	}
+	s.mu.Lock()
+	s.AnvilBin = bin
+	s.mu.Unlock()
+	s.setup.status = ""
+}
+
+// quit stops Smithy for a page that has no terminal to press Ctrl+C in, as when the Windows
+// release runs without a window.
+func (s *Server) quit(w http.ResponseWriter, r *http.Request) {
+	if s.Quit == nil {
+		fail(w, http.StatusNotFound, "quitting from the page is off")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+	go s.Quit()
 }
 
 func (s *Server) closeFork(w http.ResponseWriter, r *http.Request) {

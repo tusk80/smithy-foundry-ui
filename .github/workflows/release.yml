@@ -19,9 +19,11 @@ jobs:
         run: |
           mkdir dist-bin
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
-            os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
+            os=${target%/*}; arch=${target#*/}; ext=""; gui=""
+            # On Windows Smithy runs in the background, without a console window, and shows only the browser.
+            [ "$os" = windows ] && ext=".exe" && gui="-H=windowsgui"
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
+              -ldflags "-s -w $gui -X main.version=${GITHUB_REF_NAME}" \
               -o "dist-bin/smithy-${GITHUB_REF_NAME}-${os}-${arch}${ext}" ./cmd/smithy
           done
           cd dist-bin && sha256sum * > SHA256SUMS

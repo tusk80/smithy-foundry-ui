@@ -1,10 +1,15 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGuard(t *testing.T) {
@@ -111,4 +116,71 @@ func TestToolsValidate(t *testing.T) {
 			t.Errorf("%s %s: %d, want 400 (%s)", path, body, w.Code, w.Body)
 		}
 	}
+}
+
+// The page's Quit button stops Smithy, and only when Smithy offers it.
+func TestQuit(t *testing.T) {
+	quit := make(chan struct{})
+	for _, s := range []*Server{{AnvilBin: "anvil"}, {AnvilBin: "anvil", Quit: func() { close(quit) }}} {
+		r := httptest.NewRequest("POST", "/api/quit", strings.NewReader("{}"))
+		r.Host = "127.0.0.1:8420"
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		want := http.StatusNotFound
+		if s.Quit != nil {
+			want = http.StatusNoContent
+		}
+		if w.Code != want {
+			t.Errorf("quit with Quit set %v: %d, want %d", s.Quit != nil, w.Code, want)
+		}
+	}
+	select {
+	case <-quit:
+	case <-time.After(time.Second):
+		t.Error("Quit was not called")
+	}
+}
+
+// Without anvil, forking waits for the page's download, which then makes Smithy ready.
+func TestSetup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake anvil is a shell script")
+	}
+	fake := filepath.Join(t.TempDir(), "anvil")
+	s := &Server{Install: func(ctx context.Context, progress func(done, total int64)) (string, error) {
+		progress(5, 10)
+		progress(10, 10)
+		return fake, os.WriteFile(fake, []byte("#!/bin/sh\necho 'anvil Version: 1.7.1-stable'\n"), 0o755)
+	}}
+	h := s.Handler()
+	do := func(method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Host = "127.0.0.1:8420"
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := do("POST", "/api/fork", `{"chain":"bsc"}`); w.Code != http.StatusConflict {
+		t.Errorf("forking without anvil: %d, want 409", w.Code)
+	}
+	if w := do("GET", "/api/setup", ""); !strings.Contains(w.Body.String(), `"needed":true`) {
+		t.Errorf("setup before the download: %s", w.Body)
+	}
+	do("POST", "/api/setup", "{}")
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if body := do("GET", "/api/setup", "").Body.String(); strings.Contains(body, `"needed":false`) {
+			if !strings.Contains(body, `"done":10`) {
+				t.Errorf("progress after the download: %s", body)
+			}
+			if s.AnvilBin != fake {
+				t.Errorf("AnvilBin = %q, want the downloaded %q", s.AnvilBin, fake)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("the download never finished: %s", do("GET", "/api/setup", "").Body)
 }

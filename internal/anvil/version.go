@@ -18,7 +18,9 @@ const Tested = 1
 func Version(ctx context.Context, bin string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "--version").Output()
+	cmd := exec.CommandContext(ctx, bin, "--version")
+	quiet(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("run %s --version (is Foundry installed? https://getfoundry.sh): %w", bin, err)
 	}

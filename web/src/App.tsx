@@ -1,11 +1,12 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Tabs } from "@base-ui/react/tabs";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
-import type { Chain, Result, State } from "./types";
+import type { Chain, Result, Setup, State } from "./types";
 import { Glyph, K9Mark, Logo } from "./bits";
 import { APP } from "./name";
 import { OpenForm } from "./OpenForm";
+import { SetupPage } from "./Setup";
 import { Lab, LabStart } from "./Lab";
 import { ContractPanel } from "./ContractPanel";
 import { ForkTools } from "./ForkTools";
@@ -29,9 +30,14 @@ export function App() {
     setVersion((v) => v + 1);
   };
 
+  // Whether anvil still has to be downloaded; undefined until known.
+  const [setup, setSetup] = useState<Setup>();
+  const ready = useCallback(() => setSetup((s) => s && { ...s, needed: false }), []);
+
   useEffect(() => {
     api.chains().then(setChains, (e) => setError(String(e.message ?? e)));
     api.state().then(setState, (e) => setError(e.message));
+    api.setup().then(setSetup, (e) => setError(e.message));
   }, []);
 
   const guard = async (fn: () => Promise<void>) => {
@@ -96,6 +102,30 @@ export function App() {
       setBusy(false);
     }
   };
+
+  // Smithy stopped from the page: there is nothing left to talk to.
+  const [stopped, setStopped] = useState(false);
+  const quit = async () => {
+    try {
+      await api.quit();
+      setStopped(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  if (stopped) {
+    return (
+      <div className="main">
+        <div className="start">
+          <h1>Smithy has stopped</h1>
+          <p className="lead">
+            Its fork is gone and nothing is running any more. You can close this tab, and start {APP} again whenever you
+            need it.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const fork = state?.fork;
   const nothingToUndo = busy || !state || state.history.length === 0;
@@ -239,7 +269,11 @@ export function App() {
         </>
       ) : (
         <div className="main">
-          <OpenForm chains={chains} busy={busy} error={error} onOpen={open} />
+          {setup?.needed ? (
+            <SetupPage initial={setup} onReady={ready} />
+          ) : (
+            <OpenForm chains={chains} busy={busy} error={error} onOpen={open} />
+          )}
         </div>
       )}
       <footer className="foot">
@@ -254,6 +288,25 @@ export function App() {
             . Want every trap check on a token at once? ChainK9 scans it for you.
           </span>
         </p>
+        <AlertDialog.Root>
+          <AlertDialog.Trigger className="linkbtn foot__quit">Quit Smithy</AlertDialog.Trigger>
+          <AlertDialog.Portal>
+            <AlertDialog.Backdrop className="backdrop" />
+            <AlertDialog.Popup className="dialog">
+              <AlertDialog.Title className="dialog__title">Quit Smithy?</AlertDialog.Title>
+              <AlertDialog.Description className="dialog__desc">
+                Smithy stops running on this computer, and its fork closes with it. Save a state file on the Fork tab
+                first to keep what you did.
+              </AlertDialog.Description>
+              <div className="dialog__acts">
+                <AlertDialog.Close className="btn">Keep running</AlertDialog.Close>
+                <AlertDialog.Close className="run" onClick={quit}>
+                  Quit Smithy
+                </AlertDialog.Close>
+              </div>
+            </AlertDialog.Popup>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
       </footer>
     </Tabs.Root>
   );
