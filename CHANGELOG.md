@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.1: Starting on Windows
+
+- Double-clicking `smithy.exe` no longer flashes a window that closes at once: if Smithy can't start, its window stays
+  open with the reason and waits for Enter.
+- Smithy finds `anvil` next to itself and in `~/.foundry/bin`, where `foundryup` puts it, not only on PATH; on Windows
+  it explains how to get `anvil.exe`.
+
 ## v0.4.0: A new look
 
 - A new look for the whole app. The trade lab leads with a verdict: Buy, Sell and Transfer in large type, each with a

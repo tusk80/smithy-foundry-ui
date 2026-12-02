@@ -45,6 +45,12 @@ A token with a trading pool opens in the trade lab, and anything else opens in t
 you don't want to install Go, download a ready-made binary for Windows, macOS or Linux from the
 [releases page](https://github.com/tusk80/smithy-foundry-ui/releases).
 
+**On Windows**, Smithy still needs Foundry's `anvil.exe`. The simplest way: download the file ending
+in `win32_amd64.zip` from [Foundry's releases](https://github.com/foundry-rs/foundry/releases), unzip it,
+and put `anvil.exe` in the same folder as `smithy.exe`. Smithy also finds it where `foundryup` installs
+it (`%USERPROFILE%\.foundry\bin`). Then double-click `smithy.exe`, and keep its window open while you
+use Smithy.
+
 Smithy uses a free public RPC by default. Public RPCs can be slow, so for speed, or to copy the chain
 at an older block, paste your own RPC URL under **RPC and block**. It stays on your machine and is
 never shown in full. To fork another chain, pick **Other chain** and paste its RPC: Smithy reads the
