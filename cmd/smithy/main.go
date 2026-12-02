@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -59,32 +60,79 @@ func main() {
 		fmt.Println("smithy", version)
 		return
 	}
-	if _, err := exec.LookPath(*anvilBin); err != nil {
-		fmt.Fprintln(os.Stderr, "smithy needs Foundry's anvil on PATH: install Foundry from https://getfoundry.sh, or pass -anvil-bin")
-		os.Exit(1)
+	bin, err := findAnvil(*anvilBin)
+	if err != nil {
+		fail(err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	anvilVersion, err := anvil.Version(ctx, *anvilBin)
+	anvilVersion, err := anvil.Version(ctx, bin)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		fail(err)
 	}
 	if anvil.Outdated(anvilVersion) {
 		fmt.Fprintf(os.Stderr, "warning: anvil %s is older than the Foundry %d.x Smithy is tested with; run `foundryup` if forks or traces fail\n", anvilVersion, anvil.Tested)
 	}
 
 	if flag.NArg() == 0 {
-		err = serve(ctx, *addr, *anvilBin, anvilVersion, !*noOpen)
+		err = serve(ctx, *addr, bin, anvilVersion, !*noOpen)
 	} else {
-		err = terminal(ctx, *anvilBin, *chain, *rpc, *block, *pool, flag.Args())
+		err = terminal(ctx, bin, *chain, *rpc, *block, *pool, flag.Args())
 	}
 	if err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		fail(err)
 	}
+}
+
+// fail prints why Smithy stopped and exits. When smithy.exe was double-clicked, its window would
+// close before anyone could read that, so it waits for Enter first.
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, err)
+	if ownConsole() {
+		fmt.Fprint(os.Stderr, "\nPress Enter to close this window.")
+		bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+	os.Exit(1)
+}
+
+// findAnvil finds Foundry's anvil: as given, on PATH, next to smithy itself, or where foundryup
+// installs it (~/.foundry/bin), which is often not on PATH, on Windows especially.
+func findAnvil(bin string) (string, error) {
+	if p, err := exec.LookPath(bin); err == nil {
+		return p, nil
+	}
+	if bin != "anvil" {
+		return "", fmt.Errorf("-anvil-bin %s: no such program", bin)
+	}
+	name := "anvil"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	var dirs []string
+	if exe, err := os.Executable(); err == nil {
+		dirs = append(dirs, filepath.Dir(exe))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".foundry", "bin"))
+	}
+	for _, d := range dirs {
+		if p, err := exec.LookPath(filepath.Join(d, name)); err == nil {
+			return p, nil
+		}
+	}
+	if runtime.GOOS == "windows" {
+		return "", errors.New(`Smithy needs anvil.exe from Foundry, and could not find it.
+
+To get it:
+  1. Open https://github.com/foundry-rs/foundry/releases and download the file ending in win32_amd64.zip.
+  2. Unzip it and put anvil.exe in the same folder as smithy.exe.
+  3. Start smithy.exe again.
+
+Or install Foundry with foundryup in Git Bash (see https://getfoundry.sh).`)
+	}
+	return "", errors.New("Smithy needs Foundry's anvil, and could not find it on PATH or in ~/.foundry/bin: install Foundry from https://getfoundry.sh, or pass -anvil-bin")
 }
 
 func serve(ctx context.Context, addr, anvilBin, anvilVersion string, open bool) error {
@@ -104,6 +152,9 @@ func serve(ctx context.Context, addr, anvilBin, anvilVersion string, open bool) 
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	url := "http://" + l.Addr().String()
 	fmt.Printf("Smithy %s is running on %s with anvil %s (Ctrl+C to stop)\n", version, url, anvilVersion)
+	if ownConsole() {
+		fmt.Println("Keep this window open while you use Smithy; closing it stops Smithy.")
+	}
 	if open {
 		openBrowser(url)
 	}

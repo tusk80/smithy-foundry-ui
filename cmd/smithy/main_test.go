@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -35,5 +38,31 @@ func TestPromptEndsOnCancel(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the prompt kept waiting for input after Ctrl+C")
+	}
+}
+
+// foundryup installs anvil in ~/.foundry/bin, which is often not on PATH.
+func TestFindAnvilInFoundryBin(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PATH", t.TempDir())
+	if _, err := findAnvil("anvil"); err == nil {
+		t.Fatal("found an anvil that is not there")
+	}
+	dir := filepath.Join(home, ".foundry", "bin")
+	name := "anvil"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got, err := findAnvil("anvil")
+	if err != nil || got != filepath.Join(dir, name) {
+		t.Errorf("findAnvil = %q, %v", got, err)
 	}
 }
