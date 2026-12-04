@@ -110,10 +110,24 @@ func (n *Node) Send(ctx context.Context, from, to common.Address, value *big.Int
 
 // SendGas is Send with another gas limit, for heavy calls such as creating a V3 pool.
 func (n *Node) SendGas(ctx context.Context, from, to common.Address, value *big.Int, data []byte, gas uint64) (*types.Receipt, error) {
+	return n.send(ctx, from, &to, value, data, gas)
+}
+
+// Create sends a contract-creation transaction (creation bytecode and constructor arguments)
+// from any address, impersonated, and waits for it. Unlike Deploy, a revert is returned as a
+// receipt to read, not an error.
+func (n *Node) Create(ctx context.Context, from common.Address, value *big.Int, code []byte) (*types.Receipt, error) {
+	return n.send(ctx, from, nil, value, code, 15_000_000)
+}
+
+func (n *Node) send(ctx context.Context, from common.Address, to *common.Address, value *big.Int, data []byte, gas uint64) (*types.Receipt, error) {
 	if err := n.RPC.CallContext(ctx, nil, "anvil_impersonateAccount", from); err != nil {
 		return nil, fmt.Errorf("impersonate %s: %w", from.Hex(), err)
 	}
-	tx := map[string]any{"from": from, "to": to, "data": hexutil.Bytes(data), "gas": hexutil.Uint64(gas)}
+	tx := map[string]any{"from": from, "data": hexutil.Bytes(data), "gas": hexutil.Uint64(gas)}
+	if to != nil {
+		tx["to"] = *to
+	}
 	if value != nil {
 		tx["value"] = (*hexutil.Big)(value)
 	}

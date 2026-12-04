@@ -30,8 +30,9 @@ import (
 // Server keeps at most one fork open at a time.
 type Server struct {
 	AnvilBin string // empty until anvil is found or downloaded; the page then offers the download
-	// Install downloads anvil when AnvilBin is empty; nil means foundry.Install.
-	Install func(ctx context.Context, progress func(done, total int64)) (string, error)
+	ForgeBin string // empty until forge is found or downloaded; needed only to build the user's code
+	// Install downloads the Foundry tools, returning their paths by name; nil means foundry.Install.
+	Install func(ctx context.Context, progress func(done, total int64)) (map[string]string, error)
 	Quit    func()         // stops Smithy, from the page's Quit button; nil leaves it out
 	Book    *contract.Book // shared across forks: names and signatures stay cached
 
@@ -40,6 +41,9 @@ type Server struct {
 	rpc string // the open fork's RPC URL, kept only to redact it; never sent to the page
 
 	setup setup
+
+	buildMu sync.Mutex
+	build   []*contract.Built // the last build's contracts, by the ids the page was given
 }
 
 // setup is how getting anvil is going.
@@ -78,6 +82,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/contract", s.load)
 	mux.HandleFunc("POST /api/contract/read", s.read)
 	mux.HandleFunc("POST /api/contract/send", s.send)
+	mux.HandleFunc("POST /api/local/build", s.buildCode)
+	mux.HandleFunc("POST /api/local/deploy", s.deployBuilt)
+	mux.HandleFunc("POST /api/local/attach", s.attachBuilt)
+	mux.HandleFunc("POST /api/local/code", s.codeBuilt)
 	mux.HandleFunc("POST /api/tools/balance", s.setBalance)
 	mux.HandleFunc("POST /api/tools/storage", s.readSlot)
 	mux.HandleFunc("POST /api/tools/storage/write", s.writeSlot)
@@ -229,27 +237,28 @@ func (s *Server) openFork(w http.ResponseWriter, r *http.Request) {
 
 // setupReply tells the page whether anvil is there and, if not, how getting it is going.
 type setupReply struct {
-	Needed   bool   `json:"needed"`
-	Status   string `json:"status"` // "", "downloading", "failed"
-	Done     int64  `json:"done"`
-	Total    int64  `json:"total"`
-	Error    string `json:"error,omitempty"`
-	Version  string `json:"version"`  // the Foundry release offered
-	Archive  string `json:"archive"`  // its file name; empty when Foundry has none for this machine
-	Dir      string `json:"dir"`      // where anvil is kept
-	Platform string `json:"platform"` // "windows/amd64"
+	Needed      bool   `json:"needed"`       // anvil is missing, so nothing can be forked yet
+	ForgeNeeded bool   `json:"forge_needed"` // forge is missing, so the user's code can't be built
+	Status      string `json:"status"`       // "", "downloading", "failed"
+	Done        int64  `json:"done"`
+	Total       int64  `json:"total"`
+	Error       string `json:"error,omitempty"`
+	Version     string `json:"version"`  // the Foundry release offered
+	Archive     string `json:"archive"`  // its file name; empty when Foundry has none for this machine
+	Dir         string `json:"dir"`      // where anvil is kept
+	Platform    string `json:"platform"` // "windows/amd64"
 }
 
 func (s *Server) setupReply() setupReply {
 	s.mu.Lock()
-	needed := s.AnvilBin == ""
+	needed, forgeNeeded := s.AnvilBin == "", s.ForgeBin == ""
 	s.mu.Unlock()
 	r, _ := foundry.Here()
 	dir, _ := foundry.Dir()
 	s.setup.mu.Lock()
 	defer s.setup.mu.Unlock()
 	return setupReply{
-		Needed: needed, Status: s.setup.status, Done: s.setup.done, Total: s.setup.total, Error: s.setup.err,
+		Needed: needed, ForgeNeeded: forgeNeeded, Status: s.setup.status, Done: s.setup.done, Total: s.setup.total, Error: s.setup.err,
 		Version: foundry.Version, Archive: r.Archive, Dir: dir, Platform: runtime.GOOS + "/" + runtime.GOARCH,
 	}
 }
@@ -261,7 +270,7 @@ func (s *Server) setupState(w http.ResponseWriter, r *http.Request) {
 // startSetup downloads anvil in the background, once; the page follows it with GET /api/setup.
 func (s *Server) startSetup(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	have := s.AnvilBin != ""
+	have := s.AnvilBin != "" && s.ForgeBin != ""
 	s.mu.Unlock()
 	s.setup.mu.Lock()
 	if !have && s.setup.status != "downloading" {
@@ -279,13 +288,13 @@ func (s *Server) download(ctx context.Context, cancel context.CancelFunc) {
 	if install == nil {
 		install = foundry.Install
 	}
-	bin, err := install(ctx, func(done, total int64) {
+	paths, err := install(ctx, func(done, total int64) {
 		s.setup.mu.Lock()
 		s.setup.done, s.setup.total = done, total
 		s.setup.mu.Unlock()
 	})
 	if err == nil {
-		if _, verr := anvil.Version(ctx, bin); verr != nil {
+		if _, verr := anvil.Version(ctx, paths["anvil"]); verr != nil {
 			err = fmt.Errorf("the downloaded anvil does not run: %w", verr)
 		}
 	}
@@ -296,7 +305,12 @@ func (s *Server) download(ctx context.Context, cancel context.CancelFunc) {
 		return
 	}
 	s.mu.Lock()
-	s.AnvilBin = bin
+	if s.AnvilBin == "" {
+		s.AnvilBin = paths["anvil"]
+	}
+	if s.ForgeBin == "" {
+		s.ForgeBin = paths["forge"]
+	}
 	s.mu.Unlock()
 	s.setup.status = ""
 }

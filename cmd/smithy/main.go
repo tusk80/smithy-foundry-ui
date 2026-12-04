@@ -122,8 +122,9 @@ func running(addr string) bool {
 	return res.StatusCode == http.StatusOK && strings.HasPrefix(res.Header.Get("Content-Type"), "application/json")
 }
 
-// findAnvil finds Foundry's anvil: as given, on PATH, next to smithy itself, or where foundryup
-// installs it (~/.foundry/bin), which is often not on PATH, on Windows especially.
+// findAnvil finds Foundry's anvil: as given, on PATH, next to smithy itself, where foundryup
+// installs it (~/.foundry/bin, which is often not on PATH, on Windows especially), or where
+// Smithy's page downloaded it.
 func findAnvil(bin string) (string, error) {
 	if p, err := exec.LookPath(bin); err == nil {
 		return p, nil
@@ -131,7 +132,18 @@ func findAnvil(bin string) (string, error) {
 	if bin != "anvil" {
 		return "", fmt.Errorf("-anvil-bin %s: no such program", bin)
 	}
-	name := "anvil"
+	if p, ok := findTool("anvil"); ok {
+		return p, nil
+	}
+	return "", errors.New("Smithy needs Foundry's anvil and could not find it. Start smithy with no arguments and its page offers to download it, or install Foundry from https://getfoundry.sh")
+}
+
+// findTool looks for one of Foundry's programs in the places findAnvil names.
+func findTool(tool string) (string, bool) {
+	if p, err := exec.LookPath(tool); err == nil {
+		return p, true
+	}
+	name := tool
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
@@ -144,13 +156,10 @@ func findAnvil(bin string) (string, error) {
 	}
 	for _, d := range dirs {
 		if p, err := exec.LookPath(filepath.Join(d, name)); err == nil {
-			return p, nil
+			return p, true
 		}
 	}
-	if p, ok := foundry.Installed(); ok { // downloaded by Smithy's own page
-		return p, nil
-	}
-	return "", errors.New("Smithy needs Foundry's anvil and could not find it. Start smithy with no arguments and its page offers to download it, or install Foundry from https://getfoundry.sh")
+	return foundry.Installed(tool)
 }
 
 func serve(ctx context.Context, addr, anvilBin, anvilVersion string, open bool) error {
@@ -167,7 +176,8 @@ func serve(ctx context.Context, addr, anvilBin, anvilVersion string, open bool) 
 	}
 	ctx, quit := context.WithCancel(ctx)
 	defer quit()
-	s := &server.Server{AnvilBin: anvilBin, Quit: quit}
+	forgeBin, _ := findTool("forge")
+	s := &server.Server{AnvilBin: anvilBin, ForgeBin: forgeBin, Quit: quit}
 	defer s.Close()
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	url := "http://" + l.Addr().String()

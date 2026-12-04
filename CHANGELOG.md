@@ -1,14 +1,21 @@
 # Changelog
 
-## v0.4.1: Starting on Windows
+## v0.4.2: Your own code, no window, no Foundry needed
 
+- **From your code**, in the Contract tab: build a `.sol` file, a folder or a Foundry project with forge, then deploy a
+  contract on the fork with its constructor's arguments, open a contract already there with your build's ABI, or put
+  your code at an address while keeping its storage. Deployments show their events and changes and can be undone.
 - No Foundry needed beforehand: when Smithy can't find `anvil`, its page offers to download Foundry's official release
   for the computer, checks it against Foundry's published SHA-256, and keeps only `anvil` in Smithy's cache folder.
 - The Windows release runs in the background with no window: double-click `smithy.exe` and only the browser opens.
   If it can't start, a message box says why. Anvil runs without a window too.
 - Starting Smithy while it already runs opens the page of the running one instead of failing.
 - **Quit Smithy** at the bottom of the page stops Smithy and its fork, for when there is no terminal to press Ctrl+C in.
-- Started from a console window of its own, Smithy keeps that window open on an error until Enter is pressed.
+
+## v0.4.1: Starting on Windows
+
+- Double-clicking `smithy.exe` no longer flashes a window that closes at once: if Smithy can't start, its window stays
+  open with the reason and waits for Enter.
 - Smithy finds `anvil` next to itself and in `~/.foundry/bin`, where `foundryup` puts it, not only on PATH; on Windows
   it explains how to get `anvil.exe`.
 

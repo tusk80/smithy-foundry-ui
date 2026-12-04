@@ -29,8 +29,8 @@ func TestFor(t *testing.T) {
 			t.Errorf("%v: %+v %v", k, r, ok)
 		}
 	}
-	if r, _ := For("windows", "amd64"); r.Binary != "anvil.exe" {
-		t.Errorf("windows binary %q", r.Binary)
+	if r, _ := For("windows", "amd64"); r.Exe != ".exe" {
+		t.Errorf("windows programs end in %q", r.Exe)
 	}
 	for _, k := range [][2]string{{"windows", "arm64"}, {"freebsd", "amd64"}, {"linux", "386"}} {
 		if _, ok := For(k[0], k[1]); ok {
@@ -42,7 +42,7 @@ func TestFor(t *testing.T) {
 // archive builds this machine's Foundry archive with a fake anvil among other tools.
 func archive(t *testing.T, r Release, anvil []byte) []byte {
 	t.Helper()
-	files := map[string][]byte{"forge": []byte("forge"), r.Binary: anvil, "cast": []byte("cast")}
+	files := map[string][]byte{"forge" + r.Exe: []byte("the forge"), "anvil" + r.Exe: anvil, "cast" + r.Exe: []byte("cast")}
 	var b bytes.Buffer
 	if strings.HasSuffix(r.Archive, ".zip") {
 		zw := zip.NewWriter(&b)
@@ -98,26 +98,28 @@ func TestInstall(t *testing.T) {
 	}
 	body := archive(t, r, []byte("the anvil"))
 	serve(t, r, body, "")
-	if _, ok := Installed(); ok {
+	if _, ok := Installed("anvil"); ok {
 		t.Fatal("an anvil was installed before Install")
 	}
 	var last int64
-	p, err := Install(context.Background(), func(done, total int64) { last = done })
+	paths, err := Install(context.Background(), func(done, total int64) { last = done })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(p); string(got) != "the anvil" {
-		t.Errorf("unpacked %q", got)
+	for tool, want := range map[string]string{"anvil": "the anvil", "forge": "the forge"} {
+		if got, _ := os.ReadFile(paths[tool]); string(got) != want {
+			t.Errorf("%s unpacked as %q", tool, got)
+		}
+		if q, ok := Installed(tool); !ok || q != paths[tool] {
+			t.Errorf("Installed(%s) = %q %v, want %q", tool, q, ok, paths[tool])
+		}
 	}
 	if last != int64(len(body)) {
 		t.Errorf("progress ended at %d of %d", last, len(body))
 	}
-	if q, ok := Installed(); !ok || q != p {
-		t.Errorf("Installed = %q %v, want %q", q, ok, p)
-	}
-	entries, _ := os.ReadDir(filepath.Dir(p))
-	if len(entries) != 1 {
-		t.Errorf("the folder should hold anvil alone, holds %d files", len(entries))
+	entries, _ := os.ReadDir(filepath.Dir(paths["anvil"]))
+	if len(entries) != 2 {
+		t.Errorf("the folder should hold anvil and forge alone, holds %d files", len(entries))
 	}
 }
 
@@ -130,7 +132,7 @@ func TestInstallRefusesABadChecksum(t *testing.T) {
 	if _, err := Install(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "SHA-256") {
 		t.Fatalf("a download that does not match its checksum was used: %v", err)
 	}
-	if _, ok := Installed(); ok {
+	if _, ok := Installed("anvil"); ok {
 		t.Error("anvil was unpacked from an archive with the wrong checksum")
 	}
 }

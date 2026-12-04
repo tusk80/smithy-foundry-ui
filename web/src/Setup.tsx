@@ -79,7 +79,8 @@ export function SetupPage({ initial, onReady }: { initial: Setup; onReady: () =>
             <li>
               <Glyph name="folder" />
               <span>
-                Keeps only Anvil, in <code className="mono">{s.dir}</code>, and deletes the rest of the download.
+                Keeps only Anvil and Forge (which builds your own code), in <code className="mono">{s.dir}</code>, and
+                deletes the rest of the download.
               </span>
             </li>
           </ul>

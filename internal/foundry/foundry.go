@@ -1,6 +1,6 @@
-// Package foundry gets Foundry's anvil for people who don't have Foundry installed: the official
-// release for this machine, downloaded from Foundry's GitHub releases and checked against the
-// SHA-256 published with it. Only anvil is kept, in Smithy's own cache folder.
+// Package foundry gets Foundry's anvil and forge for people who don't have Foundry installed: the
+// official release for this machine, downloaded from Foundry's GitHub releases and checked against
+// the SHA-256 published with it. Only anvil and forge are kept, in Smithy's own cache folder.
 package foundry
 
 import (
@@ -31,16 +31,20 @@ var BaseURL = "https://github.com/foundry-rs/foundry/releases/download"
 type Release struct {
 	Archive  string // foundry_v1.10.1_win32_amd64.zip
 	Checksum string // foundry_v1.10.1_win32_amd64.sha256
-	Binary   string // anvil or anvil.exe
+	Exe      string // ".exe" on Windows
 }
+
+// Tools are the programs Smithy keeps from a release: anvil runs the fork, forge builds the
+// user's own code.
+var Tools = []string{"anvil", "forge"}
 
 // For is the release for an operating system and architecture, as Go names them.
 func For(goos, goarch string) (Release, bool) {
-	platform, ext, bin := goos, "tar.gz", "anvil"
+	platform, ext, exe := goos, "tar.gz", ""
 	switch goos {
 	case "linux", "darwin":
 	case "windows":
-		platform, ext, bin = "win32", "zip", "anvil.exe"
+		platform, ext, exe = "win32", "zip", ".exe"
 		if goarch != "amd64" {
 			return Release{}, false
 		}
@@ -51,7 +55,7 @@ func For(goos, goarch string) (Release, bool) {
 		return Release{}, false
 	}
 	base := fmt.Sprintf("foundry_%s_%s_%s", Version, platform, goarch)
-	return Release{Archive: base + "." + ext, Checksum: base + ".sha256", Binary: bin}, true
+	return Release{Archive: base + "." + ext, Checksum: base + ".sha256", Exe: exe}, true
 }
 
 // Here is the release for this machine.
@@ -66,14 +70,14 @@ func Dir() (string, error) {
 	return filepath.Join(cache, "smithy", "foundry-"+Version), nil
 }
 
-// Installed is the path of an anvil Smithy downloaded before, if there is one.
-func Installed() (string, bool) {
+// Installed is the path of a tool ("anvil", "forge") Smithy downloaded before, if there is one.
+func Installed(tool string) (string, bool) {
 	r, ok := Here()
 	dir, err := Dir()
 	if !ok || err != nil {
 		return "", false
 	}
-	p := filepath.Join(dir, r.Binary)
+	p := filepath.Join(dir, tool+r.Exe)
 	if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
 		return p, true
 	}
@@ -87,42 +91,46 @@ const (
 )
 
 // Install downloads this machine's Foundry release, checks its SHA-256 against the one Foundry
-// publishes, and unpacks anvil alone into Dir. progress, if not nil, hears how much of the
-// archive has arrived; total is 0 while unknown.
-func Install(ctx context.Context, progress func(done, total int64)) (string, error) {
+// publishes, and unpacks only the Tools into Dir, returning their paths by name. progress, if not
+// nil, hears how much of the archive has arrived; total is 0 while unknown.
+func Install(ctx context.Context, progress func(done, total int64)) (map[string]string, error) {
 	r, ok := Here()
 	if !ok {
-		return "", fmt.Errorf("Foundry has no release for %s/%s; install it from https://getfoundry.sh", runtime.GOOS, runtime.GOARCH)
+		return nil, fmt.Errorf("Foundry has no release for %s/%s; install it from https://getfoundry.sh", runtime.GOOS, runtime.GOARCH)
 	}
 	dir, err := Dir()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
+		return nil, err
 	}
 	want, err := checksum(ctx, r)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	archive, err := os.CreateTemp(dir, "download-*")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer os.Remove(archive.Name())
 	defer archive.Close()
 	got, err := download(ctx, BaseURL+"/"+Version+"/"+r.Archive, archive, progress)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if got != want {
-		return "", fmt.Errorf("%s did not match Foundry's published SHA-256, so it was not used", r.Archive)
+		return nil, fmt.Errorf("%s did not match Foundry's published SHA-256, so it was not used", r.Archive)
 	}
-	dest := filepath.Join(dir, r.Binary)
-	if err := unpack(archive, r, dest); err != nil {
-		return "", err
+	paths := map[string]string{}
+	for _, tool := range Tools {
+		dest := filepath.Join(dir, tool+r.Exe)
+		if err := unpack(archive, r, tool+r.Exe, dest); err != nil {
+			return nil, err
+		}
+		paths[tool] = dest
 	}
-	return dest, nil
+	return paths, nil
 }
 
 // checksum reads the SHA-256 Foundry publishes next to an archive: "<hex>  <name>" or "<hex> *<name>".
@@ -186,9 +194,9 @@ func download(ctx context.Context, url string, w io.Writer, progress func(done, 
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// unpack copies the archive's anvil to dest, through a temporary file so a half-written anvil
-// is never left where Smithy looks for one.
-func unpack(f *os.File, r Release, dest string) error {
+// unpack copies the archive's file named bin to dest, through a temporary file so a half-written
+// tool is never left where Smithy looks for one.
+func unpack(f *os.File, r Release, bin, dest string) error {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -203,7 +211,7 @@ func unpack(f *os.File, r Release, dest string) error {
 			return fmt.Errorf("open %s: %w", r.Archive, err)
 		}
 		for _, e := range zr.File {
-			if path.Base(e.Name) == r.Binary && !e.FileInfo().IsDir() {
+			if path.Base(e.Name) == bin && !e.FileInfo().IsDir() {
 				rc, err := e.Open()
 				if err != nil {
 					return err
@@ -227,16 +235,16 @@ func unpack(f *os.File, r Release, dest string) error {
 			if err != nil {
 				return fmt.Errorf("read %s: %w", r.Archive, err)
 			}
-			if path.Base(h.Name) == r.Binary && h.Typeflag == tar.TypeReg {
+			if path.Base(h.Name) == bin && h.Typeflag == tar.TypeReg {
 				src = tr
 				break
 			}
 		}
 	}
 	if src == nil {
-		return fmt.Errorf("%s has no %s in it", r.Archive, r.Binary)
+		return fmt.Errorf("%s has no %s in it", r.Archive, bin)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(dest), r.Binary+".*")
+	tmp, err := os.CreateTemp(filepath.Dir(dest), bin+".*")
 	if err != nil {
 		return err
 	}
@@ -249,7 +257,7 @@ func unpack(f *os.File, r Release, dest string) error {
 		return err
 	}
 	if n > maxBinary {
-		return errors.New(r.Binary + " in the archive is larger than it should be")
+		return errors.New(bin + " in the archive is larger than it should be")
 	}
 	if err := os.Chmod(tmp.Name(), 0o755); err != nil {
 		return err

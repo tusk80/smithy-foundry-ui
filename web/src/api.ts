@@ -8,6 +8,7 @@ import type {
   NoteReply,
   ReadResult,
   Setup,
+  BuildReply,
   SendReply,
   State,
   StepsReply,
@@ -54,6 +55,13 @@ export const api = {
     call<ContractInfo>("POST", "/api/contract", req),
   read: (req: CallRequest) => call<ReadResult>("POST", "/api/contract/read", req),
   send: (req: CallRequest) => call<SendReply>("POST", "/api/contract/send", req),
+
+  // the user's own code
+  build: (req: { path?: string; name?: string; source?: string }) => call<BuildReply>("POST", "/api/local/build", req),
+  deploy: (req: { id: number; args: unknown[]; from: string; value?: string }) =>
+    call<SendReply>("POST", "/api/local/deploy", req),
+  attach: (req: { id: number; address: string }) => call<ContractInfo>("POST", "/api/local/attach", req),
+  putCode: (req: { id: number; address: string }) => call<ChangeReply>("POST", "/api/local/code", req),
 
   // fork tools
   setBalance: (req: { address: string; token?: string; amount: string }) =>

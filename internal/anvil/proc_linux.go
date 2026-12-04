@@ -11,5 +11,5 @@ func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 }
 
-// quiet does nothing outside Windows.
-func quiet(cmd *exec.Cmd) {}
+// Quiet does nothing outside Windows.
+func Quiet(cmd *exec.Cmd) {}

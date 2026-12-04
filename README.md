@@ -204,6 +204,26 @@ lab's wallet, with what it bought), the contract's **owner**, or **any address**
 decoded: `require` messages, panic codes with their meaning (for example "division or modulo by
 zero"), and custom errors with their arguments.
 
+## Your own code
+
+In the Contract tab, **From your code** builds Solidity on your computer with Foundry's `forge`: give
+the path of a `.sol` file, a folder of them, or a Foundry project, or choose a single file. In a
+Foundry project, imports and remappings work as usual. The build goes to a temporary folder, so
+nothing is written into your project, and test and script files are left out. Then, for each contract:
+
+- **Deploy it new** on the fork, with its constructor's arguments, as the test wallet or any address.
+  The deployment shows its events, balance and storage changes like any call, and joins the undo
+  history.
+- **Read a contract with it**: open a contract already on the fork with your build's ABI, so an
+  unverified contract whose source you have gets its functions, events and errors named.
+- **Put it at an address**: replace a live contract's code with yours, keeping its storage and
+  balance, to run your version on its real state. The constructor does not run there, so values it
+  sets, such as immutables, stay empty.
+
+Contracts from your code open in the contract panel marked **your build**. If `forge` isn't
+installed, Smithy offers the same download as for Anvil. Contracts that need external libraries
+linked are not supported yet.
+
 ## The Fork tab
 
 Tools that change the fork directly, the way Anvil's cheat codes do. Each change joins the undo

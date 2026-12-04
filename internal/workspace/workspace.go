@@ -5,6 +5,7 @@ package workspace
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -305,6 +306,19 @@ func (w *Workspace) Send(ctx context.Context, req contract.Request) (*contract.T
 	if err != nil {
 		return nil, err
 	}
+	return w.send(ctx, p)
+}
+
+// Deploy creates a contract built from the user's code, and records it so it can be undone.
+func (w *Workspace) Deploy(ctx context.Context, c *contract.Built, args []json.RawMessage, from, value string) (*contract.TxResult, error) {
+	p, err := w.Book.PrepareDeploy(c, args, from, value)
+	if err != nil {
+		return nil, err
+	}
+	return w.send(ctx, p)
+}
+
+func (w *Workspace) send(ctx context.Context, p *contract.Prepared) (*contract.TxResult, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	mark, err := w.node.Snapshot(ctx)

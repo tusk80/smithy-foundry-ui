@@ -92,6 +92,7 @@ export interface Result {
 /** Whether Smithy has Foundry's anvil, and how downloading it is going. */
 export interface Setup {
   needed: boolean;
+  forge_needed: boolean; // building the user's code needs forge
   status: "" | "downloading" | "failed";
   done: number;
   total: number;
@@ -250,6 +251,21 @@ export interface TxResult {
   coins: { address: string; name?: string; before: string; after: string; delta: string }[];
   storage: { address: string; name?: string; slot: string; before: string; after: string }[];
   notes?: string[];
+}
+
+/** One contract of a build of the user's code. */
+export interface BuiltContract {
+  id: number;
+  name: string;
+  file: string;
+  abi: unknown;
+}
+
+export interface BuildReply {
+  root?: string;
+  project: boolean; // root is a Foundry project
+  contracts: BuiltContract[];
+  skipped?: string[];
 }
 
 export interface SendReply extends State {

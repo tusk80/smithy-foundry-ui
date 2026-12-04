@@ -350,7 +350,8 @@ textarea {
 .chip:disabled {
   color: var(--ink-4);
 }
-.chip[aria-checked="true"] {
+.chip[aria-checked="true"],
+.chip[aria-checked="true"]:hover:not(:disabled) {
   background: var(--run);
   border-color: var(--run);
   color: var(--run-ink);
@@ -1574,6 +1575,41 @@ textarea.input {
 }
 .filter {
   max-width: 420px;
+}
+.modes .chip {
+  height: 32px;
+}
+.local {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.local__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.local__more .hint {
+  flex: 1;
+  min-width: 260px;
+}
+.build-log {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 2px solid var(--heat);
+  border-radius: 0 6px 6px 0;
+  background: var(--heat-soft);
+  color: var(--ink);
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 360px;
+  overflow: auto;
+}
+.change .linkbtn {
+  justify-self: start;
+  margin-top: 4px;
 }
 .fgroup {
   display: flex;

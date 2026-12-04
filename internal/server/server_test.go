@@ -148,10 +148,11 @@ func TestSetup(t *testing.T) {
 		t.Skip("the fake anvil is a shell script")
 	}
 	fake := filepath.Join(t.TempDir(), "anvil")
-	s := &Server{Install: func(ctx context.Context, progress func(done, total int64)) (string, error) {
+	s := &Server{Install: func(ctx context.Context, progress func(done, total int64)) (map[string]string, error) {
 		progress(5, 10)
 		progress(10, 10)
-		return fake, os.WriteFile(fake, []byte("#!/bin/sh\necho 'anvil Version: 1.7.1-stable'\n"), 0o755)
+		err := os.WriteFile(fake, []byte("#!/bin/sh\necho 'anvil Version: 1.7.1-stable'\n"), 0o755)
+		return map[string]string{"anvil": fake, "forge": fake + "-forge"}, err
 	}}
 	h := s.Handler()
 	do := func(method, path, body string) *httptest.ResponseRecorder {

@@ -64,6 +64,7 @@ type Token struct {
 type LoadOptions struct {
 	EtherscanKey string // optional
 	PastedABI    string // optional: overrides every source
+	PastedFrom   string // optional: what the page calls the pasted ABI, such as "your build"
 }
 
 // Book remembers every contract loaded on a fork, so a call's trace and events can be decoded
@@ -75,6 +76,7 @@ type Book struct {
 	mu       sync.Mutex
 	entries  map[common.Address]*entry
 	decimals map[common.Address]*Token
+	built    map[common.Address]*verified // contracts deployed from the user's own code
 }
 
 type entry struct {
@@ -130,6 +132,12 @@ func (b *Book) Load(ctx context.Context, n *anvil.Node, chainID int64, addr comm
 		if err != nil {
 			return nil, err
 		}
+		if opt.PastedFrom != "" {
+			v.From = opt.PastedFrom
+		}
+		e.add(v.ABI, false)
+		info.Name, info.Source = v.Name, v.From
+	} else if v := b.builtAt(addr); v != nil {
 		e.add(v.ABI, false)
 		info.Name, info.Source = v.Name, v.From
 	} else {
@@ -418,12 +426,25 @@ func (b *Book) knownEvent(addr common.Address, topic common.Hash) (abi.Event, bo
 			return ev, true
 		}
 	}
+	// A contract built from the user's code, not loaded in the panel yet: just deployed, say.
+	for _, v := range b.built {
+		if ev, err := v.ABI.EventByID(topic); err == nil {
+			return *ev, true
+		}
+	}
 	return abi.Event{}, false
 }
 
 func (b *Book) knownError(sel string) (abi.Error, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	for _, v := range b.built {
+		for _, er := range v.ABI.Errors {
+			if fmt.Sprintf("0x%x", er.ID[:4]) == sel {
+				return er, true
+			}
+		}
+	}
 	for _, e := range b.entries {
 		if er, ok := e.errors[sel]; ok {
 			return er, true

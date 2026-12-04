@@ -5,7 +5,9 @@ import { api } from "./api";
 import type { CallRequest, ContractInfo, Fn, Fork, Param, ReadResult, State, TxResult } from "./types";
 import { Address, amount, chainK9Report, Chevron, Glyph, K9Card, short, Spinner, Status, ZERO } from "./bits";
 import { ValueList } from "./Values";
+import { arg, placeholder } from "./params";
 import { TxView } from "./TxView";
+import { LocalCode } from "./LocalCode";
 
 const KEY_STORE = "etherscan-key";
 
@@ -74,6 +76,17 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
     loadNow();
   };
 
+  // Where the contract comes from: an address on the chain, or the user's own code.
+  const [mode, setMode] = useState<"chain" | "code">("chain");
+  const opened = (got: ContractInfo) => {
+    setAddress(got.address);
+    setInfo(got);
+    setFilter("");
+    setError(undefined);
+    setMode("chain");
+    if (as === "owner" && (!got.owner || got.owner === ZERO)) setAs("me");
+  };
+
   const loadNow = async () => {
     setLoading(true);
     setError(undefined);
@@ -118,237 +131,270 @@ export function ContractPanel({ fork, labWallet, initial, onState }: Props) {
 
   return (
     <div className="cpanel">
-      <form className="line" onSubmit={load}>
-        <div className="line__box">
-          <label htmlFor="contract-addr" className="k">
-            Contract
-          </label>
-          <input
-            id="contract-addr"
-            className="line__input mono"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder={`Any contract on ${fork.chain.name}: 0x…`}
-            spellCheck={false}
-            autoComplete="off"
-          />
-          <button type="submit" className="run" disabled={!valid || loading}>
-            {loading ? <Spinner /> : "Load"}
-            {!loading && <Glyph name="enter" />}
-          </button>
-        </div>
-        <Collapsible.Root>
-          <Collapsible.Trigger className="linkbtn disclose">
-            Paste an ABI or add an Etherscan key
-            <Glyph name="chev" />
-          </Collapsible.Trigger>
-          <Collapsible.Panel className="advanced">
-            <label className="field">
-              <span className="field__k">ABI (optional)</span>
-              <textarea
-                className="input mono"
-                rows={4}
-                value={abi}
-                onChange={(e) => setAbi(e.target.value)}
-                placeholder='[{"type":"function","name":"owner",…}] or a Foundry artifact'
-                spellCheck={false}
-              />
-              <span className="hint">Used instead of Sourcify and Etherscan when given.</span>
-            </label>
-            <label className="field">
-              <span className="field__k">Etherscan API key (optional)</span>
+      <div className="chips modes" role="radiogroup" aria-label="Where the contract comes from">
+        <button
+          type="button"
+          role="radio"
+          aria-checked={mode === "chain"}
+          className="chip"
+          onClick={() => setMode("chain")}
+        >
+          A contract on the chain
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={mode === "code"}
+          className="chip"
+          onClick={() => setMode("code")}
+        >
+          From your code
+        </button>
+      </div>
+      {mode === "code" ? (
+        <LocalCode fork={fork} onState={onState} onOpen={opened} />
+      ) : (
+        <>
+          <form className="line" onSubmit={load}>
+            <div className="line__box">
+              <label htmlFor="contract-addr" className="k">
+                Contract
+              </label>
               <input
-                className="input mono"
-                type="password"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder="for contracts verified only on Etherscan"
+                id="contract-addr"
+                className="line__input mono"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder={`Any contract on ${fork.chain.name}: 0x…`}
                 spellCheck={false}
                 autoComplete="off"
               />
-              <span className="hint">
-                Kept in this browser only. Without a key the ABI comes from Sourcify, or is read from the bytecode.
-              </span>
-            </label>
-          </Collapsible.Panel>
-        </Collapsible.Root>
-        {error && (
-          <p className="alert" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
-
-      {!info && !loading && (
-        <div className="empty">
-          <p>Paste a contract address and press Load.</p>
-          <p className="dim">
-            Verified contracts get their ABI from Sourcify or Etherscan. Proxies are followed to their implementation.
-            For unverified code the functions are read from the bytecode and named from a signature database.
-          </p>
-        </div>
-      )}
-
-      {info && (
-        <>
-          <section className="sheet" aria-label="Contract">
-            <div className="sheet__head">
-              <h2 className="sheet__name">{info.name || "Unnamed contract"}</h2>
-              <span className={clsx("tag", info.source === "bytecode" && "tag--warn")}>{sourceLabel(info.source)}</span>
-              <Address value={info.address} explorer={fork.chain.explorer} full />
+              <button type="submit" className="run" disabled={!valid || loading}>
+                {loading ? <Spinner /> : "Load"}
+                {!loading && <Glyph name="enter" />}
+              </button>
             </div>
-            <dl className="kv">
-              <div>
-                <dt>Code</dt>
-                <dd>
-                  <span className="mono">{info.code_size.toLocaleString()}</span> bytes
-                </dd>
-              </div>
-              <div>
-                <dt>Balance</dt>
-                <dd>
-                  <span className="mono">{amount(info.balance)}</span> {fork.chain.native}
-                </dd>
-              </div>
-              {info.token && (
-                <div>
-                  <dt>Token</dt>
-                  <dd>
-                    {info.token.name} ({info.token.symbol}), {info.token.decimals} decimals
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>Owner</dt>
-                <dd>
-                  {!info.owner ? (
-                    <span className="dim">no owner() function</span>
-                  ) : info.owner === ZERO ? (
-                    <span>
-                      renounced <span className="dim mono">0x0000…0000</span>
-                    </span>
-                  ) : (
-                    <Address value={info.owner} explorer={fork.chain.explorer} />
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Functions</dt>
-                <dd>
-                  {info.functions.length - info.unnamed} named
-                  {info.unnamed > 0 && <span className="dim">, {info.unnamed} unnamed</span>}
-                </dd>
-              </div>
-              {info.proxy && (
-                <div className="kv__wide">
-                  <dt>Proxy</dt>
-                  <dd className="stack">
-                    <span className="warn-line">
-                      <Glyph name="warn" />
-                      {info.proxy.kind}: its code can change
-                    </span>
-                    <Address value={info.proxy.implementation} explorer={fork.chain.explorer} label="implementation" />
-                    {info.proxy.beacon && (
-                      <Address value={info.proxy.beacon} explorer={fork.chain.explorer} label="beacon" />
-                    )}
-                    {info.proxy.admin && (
-                      <Address value={info.proxy.admin} explorer={fork.chain.explorer} label="admin" />
-                    )}
-                  </dd>
-                </div>
-              )}
-            </dl>
-            {info.notes && info.notes.length > 0 && (
-              <ul className="notes">
-                {info.notes.map((n, i) => (
-                  <li key={i}>{n}</li>
-                ))}
-              </ul>
-            )}
-            {info.token && chainK9Report(fork.chain.id, info.address) && (
-              <K9Card
-                href={chainK9Report(fork.chain.id, info.address)!}
-                title={`Thinking of buying ${info.token.symbol || "this token"}?`}
-                cta="Check it on ChainK9"
-              >
-                ChainK9 checks it for traps before you buy: it really trades it on a fork, waits, and tries the owner's
-                powers.
-              </K9Card>
-            )}
-            <div className="callas">
-              <span className="k" id="callas-k">
-                Call as
-              </span>
-              <div className="chips" role="radiogroup" aria-labelledby="callas-k">
-                {callers.map((c) => (
-                  <button
-                    type="button"
-                    key={c.key}
-                    role="radio"
-                    aria-checked={as === c.key}
-                    className="chip"
-                    onClick={() => setAs(c.key)}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-              {as === "other" ? (
-                <input
-                  className="input mono"
-                  value={other}
-                  onChange={(e) => setOther(e.target.value)}
-                  placeholder="0x… any address, impersonated"
-                  aria-label="Caller address"
-                  spellCheck={false}
-                  autoComplete="off"
-                />
-              ) : (
-                <span className="hint">
-                  <span className="mono">{short(from)}</span>{" "}
-                  {as === "me"
-                    ? `was given 1000 ${fork.chain.native} on the fork`
-                    : as === "lab"
-                      ? "is the trade lab's wallet, with what it bought"
-                      : "is impersonated"}
-                </span>
-              )}
-            </div>
-          </section>
-
-          {info.functions.length > 8 && (
-            <input
-              className="input filter"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter functions by name or selector"
-              aria-label="Filter functions"
-              spellCheck={false}
-            />
-          )}
-          {groups.map((g) => (
-            <section className="fgroup" key={g.title} aria-label={g.title}>
-              <div className="fgroup__h">
-                <h3 className="k">{g.title}</h3>
-                <span className="hint">{g.hint}</span>
-              </div>
-              <ul className="list">
-                {g.fns.map((f) => (
-                  <FnRow
-                    key={f.selector + f.signature}
-                    f={f}
-                    address={info.address}
-                    from={fromOk ? from : ""}
-                    native={fork.chain.native}
-                    token={info.token}
-                    onState={onState}
+            <Collapsible.Root>
+              <Collapsible.Trigger className="linkbtn disclose">
+                Paste an ABI or add an Etherscan key
+                <Glyph name="chev" />
+              </Collapsible.Trigger>
+              <Collapsible.Panel className="advanced">
+                <label className="field">
+                  <span className="field__k">ABI (optional)</span>
+                  <textarea
+                    className="input mono"
+                    rows={4}
+                    value={abi}
+                    onChange={(e) => setAbi(e.target.value)}
+                    placeholder='[{"type":"function","name":"owner",…}] or a Foundry artifact'
+                    spellCheck={false}
                   />
-                ))}
-              </ul>
-            </section>
-          ))}
-          {info.functions.length === 0 && <p className="empty">No functions found in this contract's code.</p>}
-          <RawCall address={info.address} from={fromOk ? from : ""} native={fork.chain.native} onState={onState} />
+                  <span className="hint">Used instead of Sourcify and Etherscan when given.</span>
+                </label>
+                <label className="field">
+                  <span className="field__k">Etherscan API key (optional)</span>
+                  <input
+                    className="input mono"
+                    type="password"
+                    value={key}
+                    onChange={(e) => setKey(e.target.value)}
+                    placeholder="for contracts verified only on Etherscan"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <span className="hint">
+                    Kept in this browser only. Without a key the ABI comes from Sourcify, or is read from the bytecode.
+                  </span>
+                </label>
+              </Collapsible.Panel>
+            </Collapsible.Root>
+            {error && (
+              <p className="alert" role="alert">
+                {error}
+              </p>
+            )}
+          </form>
+
+          {!info && !loading && (
+            <div className="empty">
+              <p>Paste a contract address and press Load.</p>
+              <p className="dim">
+                Verified contracts get their ABI from Sourcify or Etherscan. Proxies are followed to their
+                implementation. For unverified code the functions are read from the bytecode and named from a signature
+                database.
+              </p>
+            </div>
+          )}
+
+          {info && (
+            <>
+              <section className="sheet" aria-label="Contract">
+                <div className="sheet__head">
+                  <h2 className="sheet__name">{info.name || "Unnamed contract"}</h2>
+                  <span className={clsx("tag", info.source === "bytecode" && "tag--warn")}>
+                    {sourceLabel(info.source)}
+                  </span>
+                  <Address value={info.address} explorer={fork.chain.explorer} full />
+                </div>
+                <dl className="kv">
+                  <div>
+                    <dt>Code</dt>
+                    <dd>
+                      <span className="mono">{info.code_size.toLocaleString()}</span> bytes
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Balance</dt>
+                    <dd>
+                      <span className="mono">{amount(info.balance)}</span> {fork.chain.native}
+                    </dd>
+                  </div>
+                  {info.token && (
+                    <div>
+                      <dt>Token</dt>
+                      <dd>
+                        {info.token.name} ({info.token.symbol}), {info.token.decimals} decimals
+                      </dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Owner</dt>
+                    <dd>
+                      {!info.owner ? (
+                        <span className="dim">no owner() function</span>
+                      ) : info.owner === ZERO ? (
+                        <span>
+                          renounced <span className="dim mono">0x0000…0000</span>
+                        </span>
+                      ) : (
+                        <Address value={info.owner} explorer={fork.chain.explorer} />
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Functions</dt>
+                    <dd>
+                      {info.functions.length - info.unnamed} named
+                      {info.unnamed > 0 && <span className="dim">, {info.unnamed} unnamed</span>}
+                    </dd>
+                  </div>
+                  {info.proxy && (
+                    <div className="kv__wide">
+                      <dt>Proxy</dt>
+                      <dd className="stack">
+                        <span className="warn-line">
+                          <Glyph name="warn" />
+                          {info.proxy.kind}: its code can change
+                        </span>
+                        <Address
+                          value={info.proxy.implementation}
+                          explorer={fork.chain.explorer}
+                          label="implementation"
+                        />
+                        {info.proxy.beacon && (
+                          <Address value={info.proxy.beacon} explorer={fork.chain.explorer} label="beacon" />
+                        )}
+                        {info.proxy.admin && (
+                          <Address value={info.proxy.admin} explorer={fork.chain.explorer} label="admin" />
+                        )}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                {info.notes && info.notes.length > 0 && (
+                  <ul className="notes">
+                    {info.notes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                )}
+                {info.token && chainK9Report(fork.chain.id, info.address) && (
+                  <K9Card
+                    href={chainK9Report(fork.chain.id, info.address)!}
+                    title={`Thinking of buying ${info.token.symbol || "this token"}?`}
+                    cta="Check it on ChainK9"
+                  >
+                    ChainK9 checks it for traps before you buy: it really trades it on a fork, waits, and tries the
+                    owner's powers.
+                  </K9Card>
+                )}
+                <div className="callas">
+                  <span className="k" id="callas-k">
+                    Call as
+                  </span>
+                  <div className="chips" role="radiogroup" aria-labelledby="callas-k">
+                    {callers.map((c) => (
+                      <button
+                        type="button"
+                        key={c.key}
+                        role="radio"
+                        aria-checked={as === c.key}
+                        className="chip"
+                        onClick={() => setAs(c.key)}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  {as === "other" ? (
+                    <input
+                      className="input mono"
+                      value={other}
+                      onChange={(e) => setOther(e.target.value)}
+                      placeholder="0x… any address, impersonated"
+                      aria-label="Caller address"
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                  ) : (
+                    <span className="hint">
+                      <span className="mono">{short(from)}</span>{" "}
+                      {as === "me"
+                        ? `was given 1000 ${fork.chain.native} on the fork`
+                        : as === "lab"
+                          ? "is the trade lab's wallet, with what it bought"
+                          : "is impersonated"}
+                    </span>
+                  )}
+                </div>
+              </section>
+
+              {info.functions.length > 8 && (
+                <input
+                  className="input filter"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Filter functions by name or selector"
+                  aria-label="Filter functions"
+                  spellCheck={false}
+                />
+              )}
+              {groups.map((g) => (
+                <section className="fgroup" key={g.title} aria-label={g.title}>
+                  <div className="fgroup__h">
+                    <h3 className="k">{g.title}</h3>
+                    <span className="hint">{g.hint}</span>
+                  </div>
+                  <ul className="list">
+                    {g.fns.map((f) => (
+                      <FnRow
+                        key={f.selector + f.signature}
+                        f={f}
+                        address={info.address}
+                        from={fromOk ? from : ""}
+                        native={fork.chain.native}
+                        token={info.token}
+                        onState={onState}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {info.functions.length === 0 && <p className="empty">No functions found in this contract's code.</p>}
+              <RawCall address={info.address} from={fromOk ? from : ""} native={fork.chain.native} onState={onState} />
+            </>
+          )}
         </>
       )}
     </div>
@@ -365,29 +411,6 @@ function isWrite(f: Fn) {
 
 function sourceLabel(s: string) {
   return s === "bytecode" ? "unverified" : s;
-}
-
-/** Turns what was typed into a JSON argument: lists and tuples are parsed, the rest stays text. */
-function arg(p: Param, text: string): unknown {
-  const t = text.trim();
-  if (p.type.endsWith("]") || p.type.startsWith("(")) {
-    try {
-      return JSON.parse(t);
-    } catch {
-      return t;
-    }
-  }
-  if (p.type === "bool") return t === "true" ? true : t === "false" ? false : t;
-  return t;
-}
-
-function placeholder(p: Param) {
-  if (p.type.endsWith("]")) return `${p.type}: a list like [1, 2]`;
-  if (p.type.startsWith("(")) return `${p.type}: a list like [a, b]`;
-  if (p.type === "address") return "address (me = the caller)";
-  if (p.type === "bool") return "true or false";
-  if (p.type.startsWith("bytes")) return `${p.type}: 0x…`;
-  return p.type;
 }
 
 interface RowProps {

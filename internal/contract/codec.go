@@ -16,11 +16,20 @@ import (
 // bools as true/false, bytes as 0x hex, arrays and tuples as JSON arrays (a tuple may also be
 // an object keyed by component name). "me" as an address means the caller.
 func Pack(m abi.Method, args []json.RawMessage, me common.Address) ([]byte, error) {
-	if len(args) != len(m.Inputs) {
-		return nil, fmt.Errorf("%s takes %d arguments, got %d", m.Sig, len(m.Inputs), len(args))
+	data, err := packArgs(m.Inputs, args, me, m.Sig)
+	if err != nil {
+		return nil, err
+	}
+	return append(append([]byte{}, m.ID...), data...), nil
+}
+
+// packArgs ABI-encodes args, typed as JSON by the page, for inputs; what names the call in errors.
+func packArgs(inputs abi.Arguments, args []json.RawMessage, me common.Address, what string) ([]byte, error) {
+	if len(args) != len(inputs) {
+		return nil, fmt.Errorf("%s takes %d arguments, got %d", what, len(inputs), len(args))
 	}
 	vals := make([]any, len(args))
-	for i, in := range m.Inputs {
+	for i, in := range inputs {
 		v, err := fromJSON(in.Type, args[i], me)
 		if err != nil {
 			name := in.Name
@@ -31,11 +40,7 @@ func Pack(m abi.Method, args []json.RawMessage, me common.Address) ([]byte, erro
 		}
 		vals[i] = v
 	}
-	data, err := m.Inputs.Pack(vals...)
-	if err != nil {
-		return nil, err
-	}
-	return append(append([]byte{}, m.ID...), data...), nil
+	return inputs.Pack(vals...)
 }
 
 func fromJSON(t abi.Type, raw json.RawMessage, me common.Address) (any, error) {

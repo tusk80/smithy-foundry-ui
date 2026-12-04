@@ -37,6 +37,21 @@ type Prepared struct {
 	Data     []byte
 	Method   *abi.Method // nil for raw calldata
 	Label    string      // "setSellFee(100)"
+	Create   *Built      // set when this deploys a contract built from the user's code; To is then unused
+}
+
+// coins reads an amount of the native coin in whole units ("0.1") into wei; empty is zero.
+func coins(v string) (*big.Int, error) {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "0" {
+		return new(big.Int), nil
+	}
+	amt, ok := new(big.Rat).SetString(v)
+	if !ok || amt.Sign() < 0 {
+		return nil, fmt.Errorf("value %q is not an amount", v)
+	}
+	wei := new(big.Rat).Mul(amt, new(big.Rat).SetInt(evm.Ether(1)))
+	return new(big.Int).Quo(wei.Num(), wei.Denom()), nil
 }
 
 // Prepare checks a request and builds its calldata.
@@ -47,14 +62,10 @@ func (b *Book) Prepare(r Request) (*Prepared, error) {
 	if !common.IsHexAddress(r.From) {
 		return nil, errors.New("the caller must be a 0x address")
 	}
-	p := &Prepared{To: common.HexToAddress(r.Address), From: common.HexToAddress(r.From), Value: new(big.Int)}
-	if v := strings.TrimSpace(r.Value); v != "" && v != "0" {
-		amt, ok := new(big.Rat).SetString(v)
-		if !ok || amt.Sign() < 0 {
-			return nil, fmt.Errorf("value %q is not an amount", v)
-		}
-		wei := new(big.Rat).Mul(amt, new(big.Rat).SetInt(evm.Ether(1)))
-		p.Value = new(big.Int).Quo(wei.Num(), wei.Denom())
+	p := &Prepared{To: common.HexToAddress(r.Address), From: common.HexToAddress(r.From)}
+	var err error
+	if p.Value, err = coins(r.Value); err != nil {
+		return nil, err
 	}
 	if r.Selector == "" && r.Signature == "" {
 		data, err := hexutil.Decode(strings.TrimSpace(r.Data))
@@ -227,6 +238,9 @@ func (b *Book) Send(ctx context.Context, n *anvil.Node, p *Prepared, name Namer)
 		Label: p.Label, To: p.To.Hex(), ToName: label(p.To), From: p.From.Hex(), FromName: label(p.From),
 		Events: []Event{}, Tokens: []TokenChange{}, Coins: []CoinChange{}, Storage: []StorageChange{},
 	}
+	if p.Create != nil {
+		r.To, r.ToName = "", "a new "+p.Create.Name
+	}
 	if p.Value.Sign() > 0 {
 		r.Value = evm.Units(p.Value, 18)
 	}
@@ -237,7 +251,13 @@ func (b *Book) Send(ctx context.Context, n *anvil.Node, p *Prepared, name Namer)
 			n.SetBalance(ctx, p.From, new(big.Int).Add(need, evm.Ether(10)))
 		}
 	}
-	receipt, err := n.Send(ctx, p.From, p.To, p.Value, p.Data)
+	var receipt *types.Receipt
+	var err error
+	if p.Create != nil {
+		receipt, err = n.Create(ctx, p.From, p.Value, p.Data)
+	} else {
+		receipt, err = n.Send(ctx, p.From, p.To, p.Value, p.Data)
+	}
 	if err != nil {
 		r.Error = err.Error()
 		return r
@@ -245,6 +265,11 @@ func (b *Book) Send(ctx context.Context, n *anvil.Node, p *Prepared, name Namer)
 	r.Gas, r.TxHash = receipt.GasUsed, receipt.TxHash.Hex()
 	r.OK = receipt.Status == types.ReceiptStatusSuccessful
 	r.Reverted = !r.OK
+	if p.Create != nil && r.OK {
+		// Remember the build's ABI, so the contract panel opens the new contract with it.
+		b.Remember(receipt.ContractAddress, p.Create)
+		r.To, r.ToName = receipt.ContractAddress.Hex(), p.Create.Name
+	}
 
 	var root callFrame
 	if err := n.RPC.CallContext(ctx, &root, "debug_traceTransaction", receipt.TxHash, map[string]any{"tracer": "callTracer"}); err != nil {
