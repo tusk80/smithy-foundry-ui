@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.3: Security updates
+
+- Built with Go 1.27.5. The v0.4.2 binaries were built with Go 1.25.0, which has since had many security fixes in
+  its TLS, HTTP and certificate code.
+- go-ethereum 1.17.11 and OpenTelemetry 1.47.0 (GO-2026-6974). `govulncheck` finds nothing, and CI now runs it on
+  every change and once a week.
+- The web app builds with Vite 7.3.8 (four advisories against the dev server; the app you download was not affected).
+- `smithy -version` shows the real version when installed with `go install`, instead of "dev".
+
 ## v0.4.2: Your own code, no window, no Foundry needed
 
 - **From your code**, in the Contract tab: build a `.sol` file, a folder or a Foundry project with forge, then deploy a

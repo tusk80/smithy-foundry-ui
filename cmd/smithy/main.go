@@ -26,6 +26,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -40,7 +41,18 @@ import (
 	"github.com/tusk80/smithy-foundry-ui/internal/workspace"
 )
 
+// version is set by the release build (-X main.version=v0.4.3). A `go install ...@v0.4.3` build
+// has no ldflags, so it falls back to the module version Go records in the binary.
 var version = "dev"
+
+func init() {
+	if version != "dev" {
+		return
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && strings.HasPrefix(bi.Main.Version, "v") {
+		version = bi.Main.Version
+	}
+}
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8420", "where the web app listens (keep it on 127.0.0.1)")
